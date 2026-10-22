@@ -1,0 +1,8 @@
+#ifndef CLOUDLET_REGISTER_HPP
+#define CLOUDLET_REGISTER_HPP
+
+class RegisterUC {
+
+};
+
+#endif //CLOUDLET_REGISTER_HPP

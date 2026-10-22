@@ -10,6 +10,10 @@ enum ProtocolErrorType
     ConnectionClosed,
     WriteError,
     ReadError,
+    ParsePackageError,
+
+    BytesCastError,
+    InvalidError,
 };
 
 inline std::string ProtocolErrorTypeToString(const ProtocolErrorType type)

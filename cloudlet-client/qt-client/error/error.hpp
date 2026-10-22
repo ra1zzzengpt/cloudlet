@@ -1,0 +1,8 @@
+//
+// Created by arch on 10/22/26.
+//
+
+#ifndef CLOUDLET_CLIENT_ERROR_HPP
+#define CLOUDLET_CLIENT_ERROR_HPP
+
+#endif //CLOUDLET_CLIENT_ERROR_HPP

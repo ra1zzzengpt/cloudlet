@@ -1,0 +1,49 @@
+//
+// Created by arch on 10/22/26.
+//
+
+#ifndef CLOUDLET_CONFIG_HPP
+#define CLOUDLET_CONFIG_HPP
+#include <cstdint>
+#include <string>
+#include <nlohmann/json.hpp>
+
+#include "error/core_error.hpp"
+
+
+struct Config
+{
+    std::string server_ip_address;
+    std::uint16_t server_host;
+    std::string path_to_CA;
+
+    static Config defaults()
+    {
+        return Config{};
+    }
+};
+
+inline void to_json(nlohmann::json& json, const Config& config)
+{
+    json = nlohmann::json{
+        {"server_ip_address",config.server_ip_address},
+        {"server_host",config.server_host},
+        {"path_to_CA",config.path_to_CA}
+    };
+}
+
+inline void from_json(const nlohmann::json& json, Config& config)
+{
+    try
+    {
+        config.server_ip_address = json.at("server_ip_address");
+        config.server_host = json.at("server_host");
+        config.path_to_CA = json.at("path_to_CA");
+    } catch (const nlohmann::json::exception& e)
+    {
+        throw CoreError{.type = JsonParseError, .message = e.what()};
+    }
+}
+
+
+#endif //CLOUDLET_CONFIG_HPP
