@@ -39,3 +39,8 @@ void ConnectionController::remove_connection(std::uint32_t connection_id)
 {
     connections_.erase(connection_id);
 }
+
+const std::unordered_map<std::uint32_t, std::shared_ptr<Connection> > &ConnectionController::get_connections()
+{
+    return connections_;
+}

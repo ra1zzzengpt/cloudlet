@@ -14,7 +14,6 @@ std::expected<void,ProtocolError> sendAll(SSL* ssl, std::span<const std::byte> f
         if (auto sent = sendPart(ssl, std::span{frame.data() + total_sent, frame.size() - total_sent}); sent.has_value())
         {
             total_sent += sent.value();
-            std::cout << "Sent " << total_sent << " bytes" << std::endl;
         } else
         {
             if (sent.error().type == WouldBlock)

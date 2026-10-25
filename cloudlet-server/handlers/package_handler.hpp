@@ -1,0 +1,14 @@
+#ifndef CLOUDLET_PACKAGE_HANDLER_HPP
+#define CLOUDLET_PACKAGE_HANDLER_HPP
+#include <expected>
+
+#include "cloudlet-protocol/package/package.hpp"
+#include "error/error.hpp"
+
+class Connection;
+class ConnectionController;
+class Database;
+
+std::expected<void, Error> package_handler(Package& package, Connection& connection, ConnectionController& connection_controller, Database& database);
+
+#endif //CLOUDLET_PACKAGE_HANDLER_HPP

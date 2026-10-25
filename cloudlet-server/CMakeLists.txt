@@ -6,13 +6,8 @@ if(NOT nlohmann_json_FOUND)
     message(FATAL_ERROR "nlohmann-json is required to build this project")
 endif()
 
-find_package(libpqxx QUIET)
-
-if(NOT libpqxx_FOUND)
-    message(WARNING "Please, install libpqxx in your system: ")
-    message(STATUS "sudo pacman -S libpqxx")
-    message(FATAL_ERROR "libpqxx is required to build this project")
-endif()
+find_package(PkgConfig REQUIRED)
+pkg_check_modules(PQXX REQUIRED IMPORTED_TARGET libpqxx)
 
 add_executable(cloudlet-server main.cpp
         ssl/ctx/ctx_create.cpp
@@ -34,15 +29,23 @@ add_executable(cloudlet-server main.cpp
         connection/connection.hpp
         connection/controller/connection_controller.cpp
         connection/controller/connection_controller.hpp
-        handlers/connection_handler.cpp
-        handlers/connection_handler.hpp)
+        handlers/package_handler.cpp
+        handlers/package_handler.hpp
+        database/database.cpp
+        database/database.hpp
+        database/user.hpp
+)
 
 target_compile_features(cloudlet-server PRIVATE cxx_std_23)
 
 target_link_libraries(cloudlet-server
         PRIVATE
         cloudlet-protocol
-        nlohmann_json::nlohmann_json
-        libpqxx::pqxx)
+        nlohmann_json::nlohmann_json)
+
+target_link_libraries(cloudlet-server
+        PRIVATE
+        PkgConfig::PQXX
+)
 
 target_include_directories(cloudlet-server PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})

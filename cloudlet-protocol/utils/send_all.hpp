@@ -4,7 +4,7 @@
 #include <span>
 #include <openssl/types.h>
 
-#include "error/protocol_error.hpp"
+#include "cloudlet-protocol/error/protocol_error.hpp"
 
 std::expected<void,ProtocolError> sendAll(SSL* ssl, std::span<const std::byte> frame);
 

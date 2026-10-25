@@ -6,6 +6,7 @@
 #include <connection/connection.hpp>
 #include <error/error.hpp>
 #include <openssl/ssl.h>
+#include <iostream>
 
 #include "connection/controller/connection_controller.hpp"
 

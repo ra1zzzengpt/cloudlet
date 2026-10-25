@@ -25,7 +25,8 @@ add_library(cloudlet-protocol
         utils/recv_frame.cpp
         utils/recv_frame.hpp
         utils/send_frame.cpp
-        utils/send_frame.hpp)
+        utils/send_frame.hpp
+        package/package_type.hpp)
 
 target_compile_features(cloudlet-protocol PUBLIC cxx_std_23)
 

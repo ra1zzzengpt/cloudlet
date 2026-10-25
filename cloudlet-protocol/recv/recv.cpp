@@ -14,9 +14,7 @@ std::expected<std::size_t, ProtocolError> recvPart(SSL* ssl, const std::span<std
 
     if (sent < 0)
     {
-        char* buf{};
-        ERR_error_string(SSL_get_error(ssl, static_cast<std::int32_t>(sent)),buf);
-        return std::unexpected{ProtocolError{.type = WriteError, .message = buf}};
+        return std::unexpected{ProtocolError{.type = ReadError, .message = "fatal connection error"}};
     }
 
     if (sent == 0)

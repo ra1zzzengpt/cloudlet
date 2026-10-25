@@ -7,7 +7,7 @@
 
 std::expected<std::vector<std::byte>,ProtocolError> recvFrame(SSL* ssl)
 {
-    std::uint32_t length{};
+    std::uint64_t length{};
     if (auto recv = recvAll(ssl, std::as_writable_bytes(std::span{&length,1})); !recv.has_value())
     {
         return std::unexpected{recv.error()};

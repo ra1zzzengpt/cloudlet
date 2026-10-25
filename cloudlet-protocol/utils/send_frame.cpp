@@ -12,13 +12,11 @@
 
 std::expected<void,ProtocolError> sendFrame(SSL* ssl, std::span<std::byte> frame)
 {
-    std::uint32_t length = static_cast<std::uint32_t>(frame.size());
-    std::cout << length << std::endl;
+    std::uint64_t length = static_cast<std::uint64_t>(frame.size());
     if (auto sent = sendAll(ssl,asBytes(length)); !sent.has_value())
     {
         return std::unexpected{sent.error()};
     }
-    std::cout << length  << " length sent" << std::endl;
     if (auto sent = sendAll(ssl,frame); !sent.has_value())
     {
         return std::unexpected{sent.error()};

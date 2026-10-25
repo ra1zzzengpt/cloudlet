@@ -1,25 +1,22 @@
-find_package(TgBot QUIET)
+find_package(TgBot CONFIG QUIET)
 
-if (NOT TgBot_FOUND)
-    message(WARNING "Please, install TgBot in your system: ")
-    message(STATUS "sudo pacman -S base-devel cmake boost openssl curl")
-    message(STATUS "git clone https://github.com/reo7sp/tgbot-cpp.git")
-    message(STATUS "cd tgbot-cpp")
-    message(STATUS "cmake -B build -DCMAKE_BUILD_TYPE=Release")
-    message(STATUS "cmake --build build -j$(nproc)")
-    message(STATUS "sudo cmake --install build")
-    message(FATAL_ERROR "TgBot is required to build this project")
+if(NOT TgBot_FOUND)
+    include(FetchContent)
+
+    FetchContent_Declare(
+            tgbot_cpp
+            GIT_REPOSITORY https://github.com/reo7sp/tgbot-cpp.git
+            GIT_TAG bff3045898dfb4a8af624e58552dab9cd3087c1f
+    )
+
+    FetchContent_MakeAvailable(tgbot_cpp)
 endif()
 
-find_package(libpqxx QUIET)
 
-if (NOT libpqxx_FOUND)
-    message(WARNING "Please, install libpqxx in your system: ")
-    message(STATUS "sudo pacman -S libpqxx")
-    message(FATAL_ERROR "libpqxx is required to build this project")
-endif ()
+find_package(PkgConfig REQUIRED)
+pkg_check_modules(PQXX REQUIRED IMPORTED_TARGET libpqxx)
 
 add_executable(cloudlet-bot main.cpp)
 
-target_link_libraries(cloudlet-bot PRIVATE TgBot::TgBot TermStyle::TermStyle)
+target_link_libraries(cloudlet-bot PRIVATE TgBot::TgBot TermStyle::TermStyle PkgConfig::PQXX)
 

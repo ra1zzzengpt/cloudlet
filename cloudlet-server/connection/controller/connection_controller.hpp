@@ -4,6 +4,7 @@
 #include <unordered_map>
 
 #include "connection/connection.hpp"
+#include "connection/connection.hpp"
 
 class ConnectionController
 {
@@ -18,6 +19,8 @@ public:
     std::shared_ptr<Connection> get_connection_by_fd(const std::int32_t& fd);
 
     static std::uint32_t get_next_connection_id();
+
+    const std::unordered_map<std::uint32_t,std::shared_ptr<Connection>>& get_connections();
 private:
     // [CONNECTION ID]/[SHARED PTR TO CONNECTION]
     std::unordered_map<std::uint32_t,std::shared_ptr<Connection>> connections_;
