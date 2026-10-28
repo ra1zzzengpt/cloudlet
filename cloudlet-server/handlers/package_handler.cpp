@@ -62,6 +62,7 @@ std::expected<void, Error> package_handler(Package& package, Connection& connect
                         nlohmann::json json_payload;
                         json_payload["id"] = get.value().value().id;
                         json_payload["login"] = get.value().value().login;
+                        json_payload["admin"] = get.value().value().admin;
                         std::string payload = json_payload.dump();
                         Package pkg = Package::create(Login,package.id,stringToBytes(payload));
                         if (auto res = connection.send(pkg,connection_controller); !res.has_value())
@@ -109,8 +110,9 @@ std::expected<void, Error> package_handler(Package& package, Connection& connect
                 } else
                 {
                     nlohmann::json json_payload;
-                    json_payload["id"] = added.value();
+                    json_payload["id"] = added.value().first;
                     json_payload["login"] = login;
+                    json_payload["admin"] = added.value().second;
                     std::string payload = json_payload.dump();
                     Package pkg = Package::create(Register,package.id,stringToBytes(payload));
                     if (auto res = connection.send(pkg,connection_controller); !res.has_value())

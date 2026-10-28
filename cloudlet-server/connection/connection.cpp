@@ -75,15 +75,16 @@ std::expected<void, Error> Connection::handle_connection(ConnectionController& c
 
     if (const auto sent = recvPart(ssl_, buffer); !sent.has_value())
     {
-        if (sent.error().type == ConnectionClosed)
+        if (sent.error().type == ProtocolErrorType::ConnectionClosed)
         {
             controller.remove_connection(connection_id_);
             return {};
         }
-        if (sent.error().type != WouldBlock)
+        if (sent.error().type != ProtocolErrorType::WouldBlock)
         {
             return std::unexpected{Error{.type = RecvConnection, .message = sent.error().message}};
         }
+        return {};
     } else
     {
         last_activity_ = std::chrono::system_clock::now();
@@ -170,7 +171,7 @@ std::expected<void, Error> Connection::send(Package& package, ConnectionControll
     {
         if (auto sent = sendFrame(ssl_, encoded.value()); !sent.has_value())
         {
-            if (sent.error().type == ConnectionClosed)
+            if (sent.error().type == ProtocolErrorType::ConnectionClosed)
             {
                 connection_controller.remove_connection(connection_id_);
             }

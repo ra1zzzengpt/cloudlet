@@ -3,40 +3,54 @@
 #include <cstdint>
 #include <expected>
 #include <functional>
+#include <memory>
 #include <string>
+#include <thread>
 #include <unordered_map>
 #include <openssl/types.h>
 #include <cloudlet-client/core/network/domain/socket.hpp>
+#include <sys/poll.h>
 
 #include "cloudlet-client/core/domain/error/core_error.hpp"
 #include "cloudlet-client/core/gateways/i_logging_gateway.hpp"
-#include "cloudlet-client/core/gateways/i_server_gateway.hpp"
+#include "cloudlet-client/core/gateways/i_package_tracer.hpp"
+#include "cloudlet-client/core/gateways/i_requests_queue_gateway.hpp"
 #include "cloudlet-protocol/package/package.hpp"
+#include "cloudlet-client/core/network/domain/connection.hpp"
 
-class NetworkController final : public IServerGateway, public ILoggingGateway
+class NetworkController final : public ILoggingGateway
 {
 public:
-    NetworkController() = default;
+    NetworkController(std::shared_ptr<Connection> connection, IRequestsQueueGateway& requests_queue_gateway, IPackageTracer& package_tracer);
 
     ~NetworkController();
 
-    std::expected<void, CoreError> connect(std::string path_to_CA_file, std::string ip_address, std::uint16_t host) override;
+    NetworkController(NetworkController&) = delete;
+    NetworkController& operator=(NetworkController&) = delete;
 
-    std::expected<void, CoreError> disconnect() override;
+    NetworkController(NetworkController&& other) noexcept;
+    NetworkController& operator=(NetworkController&& other) noexcept;
 
-    std::expected<void, CoreError> login(std::string login, std::string password) override;
+    std::expected<void, CoreError> login(std::string login, std::string password, std::function<void(Package&)>& callback) override;
 
-    std::expected<void, CoreError> registration(std::string login, std::string password) override;
+    std::expected<void, CoreError> registration(std::string login, std::string password, std::function<void(Package&)>& callback) override;
 
     // todo here will be more network operations
 
-private:
-    SSL_CTX* ctx_{nullptr};
-    SSL* ssl_{nullptr}; // not actual before connection
-    Socket socket_{-1}; // too not actual before
+    void start_handle_connection() override;
 
+    void wake_up();
+
+private:
+    std::shared_ptr<Connection> connection_;
+
+    std::int32_t wake_fd_;
+    std::array<pollfd,2> pfd_;
     std::uint32_t takeNextID();
     std::int32_t lastRequestID_{0};
+    IRequestsQueueGateway& requestQueue_;
+    IPackageTracer& packageTracer_;
+    std::jthread worker_thread_;
     // todo std::unordered_map<std::uint32_t,std::function<void(Package& package)>> queue_{};
 };
 

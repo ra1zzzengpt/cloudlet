@@ -53,7 +53,7 @@ Database::Database(Database &&other) :
     max_reconnect_attempts_count_(other.max_reconnect_attempts_count_)
 { }
 
-std::expected<std::uint32_t, Error> Database::addUser(std::string login, std::string password)
+std::expected<std::pair<std::uint32_t,bool>, Error> Database::addUser(std::string login, std::string password)
 {
     std::uint32_t reconnect_attempts = 0;
     while (reconnect_attempts != max_reconnect_attempts_count_)
@@ -62,10 +62,10 @@ std::expected<std::uint32_t, Error> Database::addUser(std::string login, std::st
         {
             pqxx::work transaction(connection_);
             // language=SQL
-            pqxx::result result = transaction.exec("INSERT INTO users (login,password) VALUES ($1,$2) RETURNING id",
+            pqxx::result result = transaction.exec("INSERT INTO users (login,password) VALUES ($1,$2) RETURNING id,admin",
                                                    pqxx::params(login, password));
             transaction.commit();
-            return result.one_row()["id"].as<std::uint32_t>();
+            return std::pair{result.one_row()["id"].as<std::uint32_t>(),result.one_row()["admin"].as<bool>()};
         } catch (pqxx::broken_connection& e)
         {
             if (reconnect_attempts != max_reconnect_attempts_count_)

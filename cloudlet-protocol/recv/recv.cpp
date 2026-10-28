@@ -5,22 +5,22 @@
 
 std::expected<std::size_t, ProtocolError> recvPart(SSL* ssl, const std::span<std::byte> data)
 {
-    ssize_t sent = SSL_read(ssl, data.data(), static_cast<std::int32_t>(data.size()));
+    ssize_t read = SSL_read(ssl, data.data(), static_cast<std::int32_t>(data.size()));
 
-    if (sent < 0 && (SSL_get_error(ssl,static_cast<std::int32_t>(sent)) == SSL_ERROR_WANT_WRITE || SSL_get_error(ssl,static_cast<std::int32_t>(sent)) == SSL_ERROR_WANT_READ))
+    if (read < 0 && (SSL_get_error(ssl,static_cast<std::int32_t>(read)) == SSL_ERROR_WANT_WRITE || SSL_get_error(ssl,static_cast<std::int32_t>(read)) == SSL_ERROR_WANT_READ))
     {
-        return std::unexpected{ProtocolError{.type = WouldBlock}};
+        return std::unexpected{ProtocolError{.type = ProtocolErrorType::WouldBlock}};
     }
 
-    if (sent < 0)
+    if (read < 0)
     {
-        return std::unexpected{ProtocolError{.type = ReadError, .message = "fatal connection error"}};
+        return std::unexpected{ProtocolError{.type = ProtocolErrorType::ReadError, .message = "fatal connection error"}};
     }
 
-    if (sent == 0)
+    if (read == 0)
     {
-        return std::unexpected{ProtocolError{.type = ConnectionClosed}};
+        return std::unexpected{ProtocolError{.type = ProtocolErrorType::ConnectionClosed}};
     }
     
-    return sent;
+    return read;
 }

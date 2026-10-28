@@ -10,7 +10,15 @@
 class StorageController final : public IConfigurationGateway
 {
 public:
-    StorageController(const std::string &path_to_config);
+    explicit StorageController(const std::string &path_to_config);
+
+    ~StorageController() override = default;
+
+    StorageController(StorageController& other);
+    StorageController& operator=(StorageController& other);
+
+    StorageController(StorageController&& other) noexcept;
+    StorageController& operator=(StorageController&& other) noexcept;
 
     std::expected<void,CoreError> load_config() override;
 

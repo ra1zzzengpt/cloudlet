@@ -6,9 +6,10 @@
 #include <QPushButton>
 
 #include "entry_widget.hpp"
+#include "main_widget.hpp"
 #include "server_widget.hpp"
 
-MainWindow::MainWindow(ConfirmConfig& confirm_config, LoginUC& login_uc) : confirm_config_(confirm_config), login_uc_(login_uc)
+MainWindow::MainWindow(IConfigurationGateway& config_gateway, ConfirmConfig& confirm_config, LoginUC& login_uc, RegisterUC& register_uc) : confirm_config_(confirm_config), login_uc_(login_uc), register_uc_(register_uc), config_gateway_(config_gateway)
 {
     rootLayout_ = new QVBoxLayout(this);
 
@@ -37,11 +38,27 @@ MainWindow::MainWindow(ConfirmConfig& confirm_config, LoginUC& login_uc) : confi
 void MainWindow::LoadByServerSettings()
 {
     ServerWidget* server_widget = new ServerWidget(confirm_config_,this);
+    connect(server_widget,&ServerWidget::confirmServer,[this,server_widget]()
+    {
+        server_widget->deleteLater();
+        LoadByEntry();
+    });
     rootLayout_->addWidget(server_widget);
 }
 
 void MainWindow::LoadByEntry()
 {
-    EntryWidget* entry_widget = new EntryWidget(login_uc_,this);
+    EntryWidget* entry_widget = new EntryWidget(config_gateway_,login_uc_,register_uc_,this);
+    connect(entry_widget, &EntryWidget::login, [this, entry_widget](std::uint32_t id, std::string login, bool admin)
+    {
+        entry_widget->deleteLater();
+        LoadByMain(login,id,admin);
+    });
     rootLayout_->addWidget(entry_widget);
+}
+
+void MainWindow::LoadByMain(std::string login, std::uint32_t id, bool admin)
+{
+    MainWidget* main_widget = new MainWidget(login,id,admin,this);
+    rootLayout_->addWidget(main_widget);
 }

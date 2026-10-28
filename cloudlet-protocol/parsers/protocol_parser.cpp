@@ -17,7 +17,7 @@ std::expected<Package,ProtocolError> decode_package(const std::span<std::byte>& 
 {
     if (bytes.empty())
     {
-        return std::unexpected{ProtocolError{.type = ParsePackageError, .message = "parsing bytes are empty."}};
+        return std::unexpected{ProtocolError{.type = ProtocolErrorType::ParsePackageError, .message = "parsing bytes are empty."}};
     }
 
     Package package;

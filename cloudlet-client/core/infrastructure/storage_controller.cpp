@@ -8,13 +8,46 @@
 
 StorageController::StorageController(const std::string &path_to_config) : path_to_config_(path_to_config), config_(Config::defaults()) { }
 
+StorageController::StorageController(StorageController &other)
+{
+    path_to_config_ = other.path_to_config_;
+    config_ = other.config_;
+}
+
+StorageController &StorageController::operator=(StorageController &other)
+{
+    if (&other != this)
+    {
+        path_to_config_ = other.path_to_config_;
+        config_ = other.config_;
+    }
+    return *this;
+}
+
+StorageController::StorageController(StorageController &&other) noexcept
+{
+    path_to_config_ = other.path_to_config_;
+    config_ = std::move(other.config_);
+}
+
+StorageController &StorageController::operator=(StorageController &&other) noexcept
+{
+    if (&other != this)
+    {
+        path_to_config_ = other.path_to_config_;
+        config_ = std::move(other.config_);
+    }
+    return *this;
+}
+
 std::expected<void, CoreError> StorageController::load_config()
 {
     std::ifstream ifile(path_to_config_);
     if (!ifile.is_open())
     {
-        // can be error
+        // todo can be error
         config_ = Config::defaults();
+        return {};
     }
 
     std::string content;
@@ -37,6 +70,16 @@ std::expected<void, CoreError> StorageController::load_config()
 
 std::expected<void, CoreError> StorageController::save_config(Config &config)
 {
+    if (!std::filesystem::exists(path_to_config_))
+    {
+        std::error_code ec;
+        std::filesystem::create_directories(std::filesystem::path(path_to_config_).parent_path(),ec);
+        if (ec)
+        {
+            return std::unexpected{CoreError{.type = CantCreateDirectories, .message = "can't create directories for configuration file."}};
+        }
+    }
+
     std::ofstream ofs(path_to_config_);
     if (!ofs.is_open())
     {
@@ -44,7 +87,7 @@ std::expected<void, CoreError> StorageController::save_config(Config &config)
     }
     try
     {
-        ofs << nlohmann::json(config).dump();
+        ofs << nlohmann::json(config).dump(4);
     } catch (CoreError& e)
     {
         return std::unexpected{e};

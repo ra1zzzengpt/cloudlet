@@ -22,7 +22,7 @@ template <typename T> std::expected<T,ProtocolError> fromBytes(const std::span<s
 {
     if (sizeof(T) != bytes.size())
     {
-        return std::unexpected{ProtocolError{.type = BytesCastError, .message = "bytes of casting does not match."}};
+        return std::unexpected{ProtocolError{.type = ProtocolErrorType::BytesCastError, .message = "bytes of casting does not match."}};
     }
 
     T value;

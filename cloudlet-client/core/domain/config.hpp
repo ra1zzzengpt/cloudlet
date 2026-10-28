@@ -17,6 +17,11 @@ struct Config
     std::uint16_t server_host;
     std::string path_to_CA;
 
+    bool remember;
+
+    std::string login;
+    std::string password; // todo future password_hash
+
     static Config defaults()
     {
         return Config{};
@@ -28,7 +33,10 @@ inline void to_json(nlohmann::json& json, const Config& config)
     json = nlohmann::json{
         {"server_ip_address",config.server_ip_address},
         {"server_host",config.server_host},
-        {"path_to_CA",config.path_to_CA}
+        {"path_to_CA",config.path_to_CA},
+        {"remember",config.remember},
+        {"login",config.login},
+        {"password",config.password}
     };
 }
 
@@ -39,6 +47,12 @@ inline void from_json(const nlohmann::json& json, Config& config)
         config.server_ip_address = json.at("server_ip_address");
         config.server_host = json.at("server_host");
         config.path_to_CA = json.at("path_to_CA");
+        config.remember = json.at("remember");
+        if (config.remember)
+        {
+            config.login = json.at("login");
+            config.password = json.at("password");
+        }
     } catch (const nlohmann::json::exception& e)
     {
         throw CoreError{.type = JsonParseError, .message = e.what()};

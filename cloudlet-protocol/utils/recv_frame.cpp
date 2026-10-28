@@ -15,7 +15,7 @@ std::expected<std::vector<std::byte>,ProtocolError> recvFrame(SSL* ssl)
 
     if (length > 20000)
     {
-        return std::unexpected{ProtocolError{.type = InvalidError, .message = "more when max message size."}};
+        return std::unexpected{ProtocolError{.type = ProtocolErrorType::InvalidError, .message = "more when max message size."}};
     }
 
     std::vector<std::byte> payload(length);

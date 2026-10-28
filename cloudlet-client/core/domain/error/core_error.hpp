@@ -5,6 +5,7 @@
 #ifndef CLOUDLET_CORE_ERROR_HPP
 #define CLOUDLET_CORE_ERROR_HPP
 #include "core_error_type.hpp"
+#include <string>
 
 struct CoreError
 {

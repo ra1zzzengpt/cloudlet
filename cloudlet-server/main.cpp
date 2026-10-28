@@ -71,7 +71,7 @@ int main ()
     }
 
     ConnectionController connection_controller{};
-    Database database{CLOUDLET_DATABASE_HOST,CLOUDLET_DATABASE_PORT,CLOUDLET_DATABASE_USER,CLOUDLET_DATABASE,CLOUDLET_DATABASE_PASSWORD};
+    Database database{CLOUDLET_DATABASE_HOST,CLOUDLET_DATABASE_PORT,CLOUDLET_DATABASE_USER,CLOUDLET_DATABASE,CLOUDLET_DATABASE_PASSWORD,MAX_RECONNECTION_ATTEMPTS};
 
     std::jthread connection_checker_thread{connectChecking,std::ref(connection_controller)};
     connection_checker_thread.detach();

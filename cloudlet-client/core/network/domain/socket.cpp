@@ -4,6 +4,7 @@
 
 #include "socket.hpp"
 
+#include <fcntl.h>
 #include <unistd.h>
 #include <utility>
 
@@ -49,4 +50,10 @@ Socket& Socket::operator=(Socket&& other) noexcept
         fd_ = std::exchange(other.fd_, -1);
     }
     return *this;
+}
+
+void Socket::make_nonblocking()
+{
+    int flags = fcntl(fd_,F_GETFL);
+    fcntl(fd_,F_SETFL, flags | O_NONBLOCK);
 }

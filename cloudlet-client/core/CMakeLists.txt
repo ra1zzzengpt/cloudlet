@@ -6,7 +6,7 @@ if(NOT nlohmann_json_FOUND)
     message(FATAL_ERROR "nlohmann-json is required to build this project")
 endif()
 
-add_library(cloudlet-client-core gateways/i_server_gateway.hpp
+add_library(cloudlet-client-core
         usecases/confirm_config.cpp
         usecases/confirm_config.hpp
         domain/error/core_error.hpp
@@ -29,7 +29,18 @@ add_library(cloudlet-client-core gateways/i_server_gateway.hpp
         usecases/register.cpp
         usecases/register.hpp
         usecases/login.cpp
-        usecases/login.hpp)
+        usecases/login.hpp
+        gateways/i_requests_queue_gateway.hpp
+        infrastructure/request_queue.cpp
+        infrastructure/request_queue.hpp
+        network/domain/connection.cpp
+        network/domain/connection.hpp
+        gateways/i_connection_gateway.hpp
+        gateways/i_recv_gateway.hpp
+        gateways/i_package_tracer.hpp
+        infrastructure/package_tracer.cpp
+        infrastructure/package_tracer.hpp
+)
 
 target_link_libraries(cloudlet-client-core
         PUBLIC

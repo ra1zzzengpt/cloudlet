@@ -10,21 +10,25 @@
 
 #include "cloudlet-client/core/usecases/confirm_config.hpp"
 #include "cloudlet-client/core/usecases/login.hpp"
+#include "cloudlet-client/core/usecases/register.hpp"
 
 class MainWindow : public QWidget
 {
     Q_OBJECT
 public:
-    MainWindow(ConfirmConfig& confirm_config, LoginUC& login_uc);
+    MainWindow(IConfigurationGateway& config_gateway, ConfirmConfig& confirm_config, LoginUC& login_uc, RegisterUC& register_uc);
 signals:
     void closeApp();
 public slots:
     void LoadByServerSettings();
     void LoadByEntry();
+    void LoadByMain(std::string login, std::uint32_t id, bool admin);
 private:
     ConfirmConfig& confirm_config_;
     LoginUC& login_uc_;
     QVBoxLayout* rootLayout_;
+    RegisterUC& register_uc_;
+    IConfigurationGateway& config_gateway_;
 };
 
 

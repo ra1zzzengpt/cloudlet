@@ -1,5 +1,6 @@
 #include "entry_widget.hpp"
 
+#include <iostream>
 #include <QVBoxLayout>
 #include <QLabel>
 #include <QRadioButton>
@@ -8,8 +9,11 @@
 #include <QMessageBox>
 #include <QPushButton>
 #include <QCheckBox>
+#include <nlohmann/json.hpp>
 
-EntryWidget::EntryWidget(LoginUC& login_uc, QWidget *parent) : QWidget(parent), login_uc_(login_uc)
+#include "cloudlet-protocol/utils/bytes_cast.hpp"
+
+EntryWidget::EntryWidget(IConfigurationGateway& configuration_gateway, LoginUC& login_uc, RegisterUC& register_uc, QWidget *parent) : QWidget(parent), login_uc_(login_uc), register_uc_(register_uc), configuration_gateway_(configuration_gateway)
 {
     QVBoxLayout* rootLayout = new QVBoxLayout(this);
 
@@ -122,7 +126,7 @@ EntryWidget::EntryWidget(LoginUC& login_uc, QWidget *parent) : QWidget(parent), 
      register_login_name_label, register_login_name_line_edit,
      register_password_label, register_password_line_edit,
      register_password_checker_label, register_password_checker_line_edit,
-     login_button, register_button, remember_me_checkbox](bool checked)
+     login_button, register_button](bool checked)
     {
         // ---- LOGIN ----
         login_label->setVisible(!checked);
@@ -145,11 +149,94 @@ EntryWidget::EntryWidget(LoginUC& login_uc, QWidget *parent) : QWidget(parent), 
         register_button->setVisible(checked);
     });
 
-    connect(login_button, &QPushButton::pressed, [this,login_name_line_edit,login_password_line_edit]
+    connect(login_button, &QPushButton::pressed, [this,login_name_line_edit,
+        login_password_line_edit,remember_me_checkbox]
     {
-        if (auto log = login_uc_.exec(login_name_line_edit->text().toStdString(),login_password_line_edit->text().toStdString()); !log.has_value())
+        // TODO TEMP MUST FULL FIX FOR IT
+        std::function<void(Package&)> pkg_callback = [this,remember_me_checkbox,login_password_line_edit,login_name_line_edit](Package& package)
+        {
+            std::string pkg_text = bytesToString(package.data);
+            QMetaObject::invokeMethod(this,[this,remember_me_checkbox,login_name_line_edit,login_password_line_edit,pkg_text]
+            {
+                try
+                {
+                    nlohmann::json parsed = nlohmann::json::parse(pkg_text);
+                    emit login(
+                        parsed["id"].get<std::uint32_t>(),
+                        parsed["login"].get<std::string>(),
+                         // parsed["capacity"].get<std::uint32_t>(),
+                        parsed["admin"].get<bool>()
+                    );
+                    if (remember_me_checkbox->isChecked())
+                    {
+                        Config config = configuration_gateway_.get_config();
+                        config.login = login_name_line_edit->text().toStdString();
+                        config.password = login_password_line_edit->text().toStdString();
+                        config.remember = true;
+                        if (auto saved = configuration_gateway_.save_config(config); !saved.has_value())
+                        {
+                            QMessageBox::critical(this,"Error",saved.error().message.c_str());
+                        }
+                    }
+                } catch (...)
+                {
+                    try
+                    {
+                        nlohmann::json parsed = nlohmann::json::parse(pkg_text);
+                        QMessageBox::critical(this,"Error",parsed["error"].get<std::string>().c_str());
+                    } catch (nlohmann::json::exception &e)
+                    {
+                        QMessageBox::critical(this,"Error",e.what());
+                    }
+                }
+            });
+        };
+        if (auto log = login_uc_.exec(
+            login_name_line_edit->text().toStdString(),
+            login_password_line_edit->text().toStdString(),
+            pkg_callback);
+            !log.has_value())
         {
             QMessageBox::critical(this, "Error", "Login name cannot be changed.");
+        }
+    });
+
+    connect(register_button, &QPushButton::pressed, [this,register_login_name_line_edit,
+        register_password_line_edit,register_password_checker_line_edit,remember_me_checkbox]
+    {
+        if (register_password_line_edit->text() != register_password_checker_line_edit->text())
+        {
+            QMessageBox::warning(this,"NOT EQUAL","passwords not equal");
+            return;
+        }
+
+        std::function<void(Package &)> pkg_callback = [this](Package &package)
+        {
+            std::string pkg_text = bytesToString(package.data);
+            QMetaObject::invokeMethod(this, [this,pkg_text]
+            {
+                try
+                {
+                    nlohmann::json parsed = nlohmann::json::parse(pkg_text);
+                    emit login(
+                        parsed["id"].get<std::uint32_t>(),
+                        parsed["login"].get<std::string>(),
+                        // parsed["capacity"].get<std::uint32_t>(),
+                        parsed["admin"].get<bool>()
+                    );
+                } catch (nlohmann::json::exception &e)
+                {
+                    QMessageBox::warning(this, "ParseError", e.what());
+                }
+            });
+        };
+        if (auto reg = register_uc_.exec(
+            register_login_name_line_edit->text().toStdString(),
+            register_password_line_edit->text().toStdString(),
+            pkg_callback);
+            !reg.has_value())
+        {
+            QMessageBox::critical(this, "Error", "Register name cannot be changed.");
         }
     });
 

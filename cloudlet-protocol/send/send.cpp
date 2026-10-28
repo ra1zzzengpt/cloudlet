@@ -9,19 +9,17 @@ std::expected<std::size_t, ProtocolError> sendPart(SSL* ssl, const std::span<con
 
     if (sent < 0 && (SSL_get_error(ssl,static_cast<std::int32_t>(sent)) == SSL_ERROR_WANT_WRITE || SSL_get_error(ssl,static_cast<std::int32_t>(sent)) == SSL_ERROR_WANT_READ))
     {
-        return std::unexpected{ProtocolError{.type = WouldBlock}};
+        return std::unexpected{ProtocolError{.type = ProtocolErrorType::WouldBlock}};
     }
 
     if (sent < 0)
     {
-        char* buf{};
-        ERR_error_string(SSL_get_error(ssl, static_cast<std::int32_t>(sent)),buf);
-        return std::unexpected{ProtocolError{.type = WriteError, .message = buf}};
+        return std::unexpected{ProtocolError{.type = ProtocolErrorType::WriteError, .message = "send error"}};
     }
 
     if (sent == 0)
     {
-        return std::unexpected{ProtocolError{.type = ConnectionClosed}};
+        return std::unexpected{ProtocolError{.type = ProtocolErrorType::ConnectionClosed}};
     }
 
     return sent;

@@ -16,7 +16,7 @@ std::expected<void,ProtocolError> sendAll(SSL* ssl, std::span<const std::byte> f
             total_sent += sent.value();
         } else
         {
-            if (sent.error().type == WouldBlock)
+            if (sent.error().type == ProtocolErrorType::WouldBlock)
             {
                 continue;
             }

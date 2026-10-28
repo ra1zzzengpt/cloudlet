@@ -19,6 +19,8 @@ public:
 
     void reset();
 
+    void make_nonblocking();
+
 private:
     int fd_{-1};
 };

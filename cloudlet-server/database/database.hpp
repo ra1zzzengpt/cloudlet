@@ -20,7 +20,7 @@ public:
     Database(Database&& other);
     Database& operator=(Database&& other);
 
-    std::expected<std::uint32_t,Error> addUser(std::string login, std::string password);
+    std::expected<std::pair<std::uint32_t,bool>,Error> addUser(std::string login, std::string password);
 
     std::expected<std::optional<User>,Error> getByLogin(std::string login);
 

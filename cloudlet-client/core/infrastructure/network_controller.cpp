@@ -1,11 +1,8 @@
-//
-// Created by devnull on 22.10.2026.
-//
-
 #include "network_controller.hpp"
 
 #include <cstdint>
 #include <iostream>
+#include <thread>
 #include <unistd.h>
 #include <arpa/inet.h>
 #include <netinet/in.h>
@@ -17,113 +14,79 @@
 #include "cloudlet-protocol/parsers/protocol_parser.hpp"
 #include "cloudlet-protocol/utils/bytes_cast.hpp"
 #include "cloudlet-protocol/utils/recv_frame.hpp"
+#include <cloudlet-client/core/network/domain/connection.hpp>
+#include <sys/eventfd.h>
+
 #include "cloudlet-protocol/utils/send_frame.hpp"
+
+namespace
+{
+    constexpr std::int32_t TCP_SOCKET = 0;
+    constexpr std::int32_t WAIT_SOCKET = 1;
+}
+
+NetworkController::NetworkController(
+    std::shared_ptr<Connection> connection,
+    IRequestsQueueGateway &requests_queue_gateway,
+    IPackageTracer& package_tracer) :
+    connection_(connection),
+    requestQueue_(requests_queue_gateway),
+    packageTracer_(package_tracer),
+    wake_fd_(eventfd(0,EFD_NONBLOCK | EFD_CLOEXEC))
+{}
 
 NetworkController::~NetworkController()
 {
-    SSL_shutdown(ssl_);
-    SSL_free(ssl_);
-    SSL_CTX_free(ctx_);
+    if (worker_thread_.joinable())
+    {
+        worker_thread_.request_stop();
+        wake_up();
+        worker_thread_.join();
+    }
 }
 
-std::expected<void, CoreError> NetworkController::connect(const std::string path_to_CA_file, const std::string ip_address, const std::uint16_t host)
+NetworkController::NetworkController(NetworkController&& other) noexcept : requestQueue_(other.requestQueue_), packageTracer_(other.packageTracer_)
 {
-    Socket socket{::socket(AF_INET, SOCK_STREAM, IPPROTO_TCP)};
-
-    if (!socket.is_valid())
-    {
-        return std::unexpected{CoreError{.type = SocketFailed, .message = "can't create client socket."}};
-    }
-
-    sockaddr_in server_address;
-    server_address.sin_family = AF_INET;
-    server_address.sin_port = htons(host);
-
-    if (inet_pton(AF_INET, ip_address.c_str(), &server_address.sin_addr) <= 0)
-    {
-        return std::unexpected{CoreError{.type = PtonError, .message = "invalid ip address."}};
-    }
-
-    if (::connect(socket.get_fd(), reinterpret_cast<sockaddr*>(&server_address), sizeof(server_address)) == -1)
-    {
-        return std::unexpected{CoreError{.type = TCPConnectionFailed, .message = "can't connect to server by tcp."}};
-    }
-
-    SSL_CTX* ctx = SSL_CTX_new(TLS_client_method());
-
-    if (ctx == nullptr)
-    {
-        return std::unexpected{CoreError{.type = SSLCtxCreateFailed, .message = "can't create SSL context."}};
-    }
-
-    SSL_CTX_set_min_proto_version(ctx, TLS1_2_VERSION);
-
-    if (SSL_CTX_load_verify_locations(ctx, path_to_CA_file.c_str(), nullptr) <= 0)
-    {
-        SSL_CTX_free(ctx);
-        return std::unexpected{CoreError{.type = LoadCAFileFailed, .message = "can't load CA file."}};
-    }
-
-    SSL_CTX_set_verify(ctx, SSL_VERIFY_PEER, nullptr);
-
-    SSL* ssl = SSL_new(ctx);
-
-    SSL_set_fd(ssl, socket.get_fd());
-
-    SSL_set1_host(ssl, ip_address.c_str());
-
-    if (SSL_connect(ssl) == -1)
-    {
-        SSL_free(ssl);
-        SSL_CTX_free(ctx);
-        return std::unexpected{CoreError{.type = SSLHandshakeFailed, .message = "can't connect to server by tls."}};
-    }
-
-    ctx_ = std::move(ctx);
-    socket_ = std::move(socket);
-    ssl_ = std::move(ssl);
-
-    return {};
+    connection_ = std::move(other.connection_);
+    lastRequestID_ = other.lastRequestID_;
+    pfd_ = std::move(other.pfd_);
+    wake_fd_ = std::move(other.wake_fd_);
 }
 
-std::expected<void, CoreError> NetworkController::disconnect()
+NetworkController& NetworkController::operator=(NetworkController &&other) noexcept
 {
-    SSL_shutdown(ssl_);
-    SSL_free(ssl_);
-    ssl_ = nullptr;
-    socket_.reset();
-    return {};
+    if (&other != this)
+    {
+        connection_ = std::move(other.connection_);
+        requestQueue_ = std::move(other.requestQueue_);
+        lastRequestID_ = other.lastRequestID_;
+        packageTracer_ = std::move(other.packageTracer_);
+        pfd_ = std::move(other.pfd_);
+        wake_fd_ = std::move(wake_fd_);
+    }
+    return *this;
 }
 
-std::expected<void, CoreError> NetworkController::login(std::string login, std::string password)
+std::expected<void, CoreError> NetworkController::login(std::string login, std::string password, std::function<void(Package&)>& callback)
 {
-    std::cout << "creating package" << std::endl;
-    Package package;
-    package.type = Login;
-    package.id = takeNextID();
-
     nlohmann::json json;
     json["login"] = login;
     json["password"] = password;
     std::string payload = json.dump();
 
-    package.data = stringToBytes(payload);
+    std::uint32_t id = requestQueue_.get_next_request_id();
 
-    auto res = encode_package(package);
+    Package package = Package::create(Login, id, stringToBytes(payload));
 
-    if (!res.has_value())
+    auto encoded = encode_package(package);
+
+    if (!encoded.has_value())
     {
-        return std::unexpected{CoreError{.type = JsonParseError, .message = res.error().message}};
+        return std::unexpected{CoreError{.type = JsonParseError, .message = encoded.error().message}};
     }
 
-    std::cout << "encoded package" << std::endl;
-
-    if (auto sent = sendFrame(ssl_,res.value()); !sent.has_value())
-    {
-        return std::unexpected{CoreError{.type = SentError, .message = "can't send package."}};
-    }
-
-    std::cout << "frame sent" << std::endl;
+    requestQueue_.add_request_queue(id,encoded.value());
+    requestQueue_.add_response_queue(id,callback);
 
     // if (auto recv = recvFrame(ssl_); !recv.has_value())
     // {
@@ -132,16 +95,109 @@ std::expected<void, CoreError> NetworkController::login(std::string login, std::
     //
     //     }
     // }
+    wake_up();
 
     return {};
 }
 
-std::expected<void, CoreError> NetworkController::registration(std::string login, std::string password)
+std::expected<void, CoreError> NetworkController::registration(std::string login, std::string password, std::function<void(Package&)>& callback)
 {
+    nlohmann::json json;
+    json["login"] = login;
+    json["password"] = password;
+    std::string payload = json.dump();
+    std::uint32_t id = requestQueue_.get_next_request_id();
+    Package package = Package::create(Register, id, stringToBytes(payload));
 
+    auto encoded = encode_package(package);
+
+    if (!encoded.has_value())
+    {
+        return std::unexpected{CoreError{.type = JsonParseError, .message = encoded.error().message}};
+    }
+
+    requestQueue_.add_request_queue(id,encoded.value());
+    requestQueue_.add_response_queue(id,callback);
+
+    wake_up();
+
+    return {};
 }
 
 std::uint32_t NetworkController::takeNextID()
 {
     return ++lastRequestID_;
+}
+
+// THROWS EXCEPTION IF CONNECTION WAS CLOSED
+void NetworkController::start_handle_connection()
+{
+    pfd_ =
+    {
+        pollfd{.fd = connection_->get_socket().get_fd(), .events = POLLIN, .revents = 0},
+        pollfd{.fd = wake_fd_, .events = POLLIN, .revents = 0}
+    };
+    worker_thread_ = std::jthread
+    {
+        [this](std::stop_token stop_token)
+        {
+            while (!stop_token.stop_requested())
+            {
+                std::int32_t count = poll(pfd_.data(),pfd_.size(),-1);
+                if (count < 0)
+                {
+                    if (errno == EINTR)
+                    {
+                        continue;
+                    }
+                    break;
+                }
+
+                if (pfd_[TCP_SOCKET].revents & POLLIN)
+                {
+                    if (auto received = connection_->recv(packageTracer_); !received.has_value())
+                    {
+                        if (received.error().type == ConnectionClosed)
+                        {
+                            throw CoreError{received.error()};
+                        }
+                        // todo check another errors
+                    }
+                }
+
+                if (pfd_[WAIT_SOCKET].revents & POLLIN)
+                {
+                    std::uint64_t counter;
+                    if (read(wake_fd_,&counter,sizeof(counter)) == sizeof(counter))
+                    {
+                        std::unordered_map<std::uint32_t,std::vector<std::byte>> requests = requestQueue_.get_requests();
+                        for (auto request : requests)
+                        {
+                            if (auto sent = connection_->send(request.second); !sent.has_value())
+                            {
+                                requestQueue_.remove_request_queue(request.first);
+                                if (sent.error().type == ConnectionClosed)
+                                {
+                                    throw CoreError{sent.error()};
+                                }
+                                continue;
+                                // todo check another errors
+                            }
+                            requestQueue_.remove_request_queue(request.first);
+                        }
+                        for (auto request : requests)
+                        {
+                            requestQueue_.remove_request_queue(request.first);
+                        }
+                    }
+                }
+            }
+        }
+    };
+}
+
+void NetworkController::wake_up()
+{
+    std::uint64_t value = 1;
+    write(wake_fd_, &value, sizeof(value));
 }

@@ -14,7 +14,7 @@ std::expected<void,ProtocolError> recvAll(SSL* ssl, std::span<std::byte> frame)
             total_received += received.value();
         } else
         {
-            if (received.error().type == WouldBlock)
+            if (received.error().type == ProtocolErrorType::WouldBlock)
             {
                 continue;
             }

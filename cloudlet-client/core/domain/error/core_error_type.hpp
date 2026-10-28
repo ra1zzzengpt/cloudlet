@@ -17,9 +17,12 @@ enum CoreErrorType
     VerifyCAFileFailed,
     SSLHandshakeFailed,
     JsonParseError,
+    CantCreateDirectories,
 
     SentError,
     RecvError,
+    ConnectionClosed,
+    ParsePackageError,
 };
 
 #endif //CLOUDLET_CORE_ERROR_TYPE_HPP

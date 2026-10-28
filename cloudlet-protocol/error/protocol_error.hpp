@@ -3,7 +3,7 @@
 
 #include <string>
 
-enum ProtocolErrorType
+enum class ProtocolErrorType
 {
     BrokenPipe,
     WouldBlock,
@@ -20,7 +20,7 @@ inline std::string ProtocolErrorTypeToString(const ProtocolErrorType type)
 {
     switch (type)
     {
-        case BrokenPipe: return "BrokenPipe";
+        case ProtocolErrorType::BrokenPipe: return "BrokenPipe";
         default: return "Unknown";
     }
 }

@@ -2,7 +2,9 @@
 
 #include <iostream>
 
-ConfirmConfig::ConfirmConfig(IConfigurationGateway &configuration_gateway, ILogsGateway &logs_gateway, IServerGateway &server_gateway) : configuration_gateway_(configuration_gateway), logs_gateway_(logs_gateway), server_gateway_(server_gateway) { }
+#include "cloudlet-client/core/gateways/i_logging_gateway.hpp"
+
+ConfirmConfig::ConfirmConfig(IConfigurationGateway &configuration_gateway, ILogsGateway &logs_gateway, std::shared_ptr<IConnectionGateway> connection_gateway, ILoggingGateway& logging_gateway) : configuration_gateway_(configuration_gateway), logs_gateway_(logs_gateway), connection_gateway_(connection_gateway), logging_gateway_(logging_gateway) { }
 
 std::expected<void, CoreError> ConfirmConfig::exec(Config& config)
 {
@@ -13,10 +15,12 @@ std::expected<void, CoreError> ConfirmConfig::exec(Config& config)
         return std::unexpected{saved.error()};
     }
 
-    if (auto connected = server_gateway_.connect(configuration_gateway_.get_config().path_to_CA,configuration_gateway_.get_config().server_ip_address,configuration_gateway_.get_config().server_host); !connected.has_value())
+    if (auto connected = connection_gateway_->connect(configuration_gateway_.get_config().path_to_CA,configuration_gateway_.get_config().server_ip_address,configuration_gateway_.get_config().server_host); !connected.has_value())
     {
         return std::unexpected{connected.error()};
     }
+
+    logging_gateway_.start_handle_connection();
 
     return {};
 }
