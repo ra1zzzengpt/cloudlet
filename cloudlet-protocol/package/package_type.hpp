@@ -12,6 +12,7 @@ enum PackageType : std::uint8_t
     Pong = 2,
     Login = 3,
     Register = 4,
+    File = 5,
 
     Err = 255
 };

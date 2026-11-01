@@ -10,6 +10,7 @@
 
 #include "connection/controller/connection_controller.hpp"
 #include "database/database.hpp"
+#include "sockets/epoll_socket.hpp"
 
 namespace
 {
@@ -19,7 +20,7 @@ namespace
     }
 }
 
-std::expected<void, Error> package_handler(Package& package, Connection& connection, ConnectionController& connection_controller, Database& database)
+std::expected<void, Error> package_handler(Package& package, Connection& connection, ConnectionController& connection_controller, Database& database, SendQueue& send_queue, Storage& storage, EpollSocket& epoll_socket)
 {
     if (connection.get_account_id() == 0)
     {
@@ -32,7 +33,7 @@ std::expected<void, Error> package_handler(Package& package, Connection& connect
                 std::string password;
                 try
                 {
-                    nlohmann::json json_payload = bytesToParsedJson(package.data);
+                    nlohmann::json json_payload = nlohmann::json::parse(package.data);
                     login = json_payload["login"].get<std::string>();
                     password = json_payload["password"].get<std::string>();
                 } catch (nlohmann::json::exception& e)
@@ -49,10 +50,12 @@ std::expected<void, Error> package_handler(Package& package, Connection& connect
                         nlohmann::json json_payload;
                         json_payload["error"] = "uncorrected login or password";
                         std::string payload = json_payload.dump();
-                        Package pkg = Package::create(Err,package.id,stringToBytes(payload));
-                        if (auto res = connection.send(pkg,connection_controller); !res.has_value())
+                        std::vector<std::byte> payload_bytes = stringToBytes(payload);
+                        Send send = Send::create_package(Err,package.id,payload_bytes);
+                        send_queue.add(connection.get_connection_id(),std::move(send));
+                        if (auto added = epoll_socket.mod(connection.get_socket().get_fd(), EPOLLIN & EPOLLOUT); !added.has_value())
                         {
-                            return std::unexpected{res.error()};
+                            return std::unexpected{added.error()};
                         }
                         return {};
                     }
@@ -64,20 +67,24 @@ std::expected<void, Error> package_handler(Package& package, Connection& connect
                         json_payload["login"] = get.value().value().login;
                         json_payload["admin"] = get.value().value().admin;
                         std::string payload = json_payload.dump();
-                        Package pkg = Package::create(Login,package.id,stringToBytes(payload));
-                        if (auto res = connection.send(pkg,connection_controller); !res.has_value())
+                        std::vector<std::byte> payload_bytes = stringToBytes(payload);
+                        Send send = Send::create_package(Login,package.id,payload_bytes);
+                        send_queue.add(connection.get_connection_id(),std::move(send));
+                        if (auto added = epoll_socket.mod(connection.get_socket().get_fd(), EPOLLIN & EPOLLOUT); !added.has_value())
                         {
-                            return std::unexpected{res.error()};
+                            return std::unexpected{added.error()};
                         }
                         return {};
                     }
                     nlohmann::json json_payload;
                     json_payload["error"] = "uncorrected login or password";
                     std::string payload = json_payload.dump();
-                    Package pkg = Package::create(Err,package.id,stringToBytes(payload));
-                    if (auto res = connection.send(pkg, connection_controller); !res.has_value())
+                    std::vector<std::byte> payload_bytes = stringToBytes(payload);
+                    Send send = Send::create_package(Err,package.id,payload_bytes);
+                    send_queue.add(connection.get_connection_id(),std::move(send));
+                    if (auto added = epoll_socket.mod(connection.get_socket().get_fd(), EPOLLIN & EPOLLOUT); !added.has_value())
                     {
-                        return std::unexpected{res.error()};
+                        return std::unexpected{added.error()};
                     }
                     return {};
                 }
@@ -101,10 +108,12 @@ std::expected<void, Error> package_handler(Package& package, Connection& connect
                     nlohmann::json json_payload;
                     json_payload["error"] = "uncorrected data";
                     std::string payload = json_payload.dump();
-                    Package pkg = Package::create(Err,package.id,stringToBytes(payload));
-                    if (auto res = connection.send(pkg,connection_controller); !res.has_value())
+                    std::vector<std::byte> payload_bytes = stringToBytes(payload);
+                    Send send = Send::create_package(Err,package.id,payload_bytes);
+                    send_queue.add(connection.get_connection_id(),std::move(send));
+                    if (auto added_to_epoll = epoll_socket.mod(connection.get_socket().get_fd(), EPOLLIN & EPOLLOUT); !added_to_epoll.has_value())
                     {
-                        return std::unexpected{res.error()};
+                        return std::unexpected{added_to_epoll.error()};
                     }
                     return {};
                 } else
@@ -114,10 +123,12 @@ std::expected<void, Error> package_handler(Package& package, Connection& connect
                     json_payload["login"] = login;
                     json_payload["admin"] = added.value().second;
                     std::string payload = json_payload.dump();
-                    Package pkg = Package::create(Register,package.id,stringToBytes(payload));
-                    if (auto res = connection.send(pkg,connection_controller); !res.has_value())
+                    std::vector<std::byte> payload_bytes = stringToBytes(payload);
+                    Send send = Send::create_package(Register,package.id,payload_bytes);
+                    send_queue.add(connection.get_connection_id(),std::move(send));
+                    if (auto added_to_epoll = epoll_socket.mod(connection.get_socket().get_fd(), EPOLLIN & EPOLLOUT); !added_to_epoll.has_value())
                     {
-                        return std::unexpected{res.error()};
+                        return std::unexpected{added_to_epoll.error()};
                     }
                     return {};
                 }
@@ -128,10 +139,12 @@ std::expected<void, Error> package_handler(Package& package, Connection& connect
                 nlohmann::json json_payload;
                 json_payload["error"] = "uncorrected data";
                 std::string payload = json_payload.dump();
-                Package pkg = Package::create(Err,package.id,stringToBytes(payload));
-                if (auto res = connection.send(pkg,connection_controller); !res.has_value())
+                std::vector<std::byte> payload_bytes = stringToBytes(payload);
+                Send send = Send::create_package(Err,package.id,payload_bytes);
+                send_queue.add(connection.get_connection_id(),std::move(send));
+                if (auto added_to_epoll = epoll_socket.mod(connection.get_socket().get_fd(), EPOLLIN & EPOLLOUT); !added_to_epoll.has_value())
                 {
-                    return std::unexpected{res.error()};
+                    return std::unexpected{added_to_epoll.error()};
                 }
                 return {};
             }
@@ -142,10 +155,12 @@ std::expected<void, Error> package_handler(Package& package, Connection& connect
     {
         case Ping:
         {
-            Package pkg = Package::create(Pong,package.id);
-            if (auto res = connection.send(pkg,connection_controller); !res.has_value())
+            std::vector<std::byte> payload_bytes;
+            Send send = Send::create_package(Pong,package.id,payload_bytes);
+            send_queue.add(connection.get_connection_id(),std::move(send));
+            if (auto added_to_epoll = epoll_socket.mod(connection.get_socket().get_fd(), EPOLLIN & EPOLLOUT); !added_to_epoll.has_value())
             {
-                return std::unexpected{res.error()};
+                return std::unexpected{added_to_epoll.error()};
             }
             return {};
         }
@@ -159,10 +174,12 @@ std::expected<void, Error> package_handler(Package& package, Connection& connect
             nlohmann::json json_payload;
             json_payload["error"] = "unavailable package type";
             std::string payload = json_payload.dump();
-            Package pkg = Package::create(Err,package.id,stringToBytes(payload));
-            if (auto res = connection.send(pkg,connection_controller); !res.has_value())
+            std::vector<std::byte> payload_bytes = stringToBytes(payload);
+            Send send = Send::create_package(Err,package.id,payload_bytes);
+            send_queue.add(connection.get_connection_id(),std::move(send));
+            if (auto added_to_epoll = epoll_socket.mod(connection.get_socket().get_fd(), EPOLLIN & EPOLLOUT); !added_to_epoll.has_value())
             {
-                return std::unexpected{res.error()};
+                return std::unexpected{added_to_epoll.error()};
             }
             return {};
         }

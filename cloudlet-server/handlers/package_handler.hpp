@@ -4,11 +4,14 @@
 
 #include "cloudlet-protocol/package/package.hpp"
 #include "error/error.hpp"
+#include "queue/send_queue.hpp"
+#include "sockets/epoll_socket.hpp"
+#include "storage/storage.hpp"
 
 class Connection;
 class ConnectionController;
 class Database;
 
-std::expected<void, Error> package_handler(Package& package, Connection& connection, ConnectionController& connection_controller, Database& database);
+std::expected<void, Error> package_handler(Package& package, Connection& connection, ConnectionController& connection_controller, Database& database, SendQueue& send_queue, Storage& storage, EpollSocket& epoll_socket);
 
 #endif //CLOUDLET_PACKAGE_HANDLER_HPP

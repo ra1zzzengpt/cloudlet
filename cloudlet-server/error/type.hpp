@@ -15,6 +15,7 @@ enum ErrType
     SslHandshake,
     EpollAdd,
     EpollRemove,
+    EpollMod,
     EpollWait,
     TcpAccept,
     EPOLL_BLOCK,
@@ -25,7 +26,13 @@ enum ErrType
     ParsePackagePayloadError,
     SendError,
     UnablePackage,
-    UnexpectedLength
+    UnexpectedLength,
+    WOULD_ADD_EPOLLOUT,
+    WOULD_STOP_EPOLLOUT,
+    FILE_NOT_FOUND,
+    CANT_CREATE_DIRECTORIES,
+    CANT_OPEN_FILE,
+    CONNECTION_CLOSED,
 };
 
 inline std::string ErrType_to_string(const ErrType& type)

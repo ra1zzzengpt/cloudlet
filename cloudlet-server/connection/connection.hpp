@@ -5,7 +5,10 @@
 #ifndef CLOUDLET_CONNECTION_HPP
 #define CLOUDLET_CONNECTION_HPP
 
+#include <chrono>
+#include <cstddef>
 #include <cstdint>
+#include <fstream>
 #include <string>
 #include <openssl/types.h>
 #include <sockets/socket.hpp>
@@ -16,14 +19,34 @@
 #include "cloudlet-protocol/package/package.hpp"
 #include "database/database.hpp"
 #include "error/error.hpp"
+#include "queue/send_queue.hpp"
+#include "sockets/epoll_socket.hpp"
+#include "storage/storage.hpp"
 
 class ConnectionController;
 
-enum class ConnectionState
+enum class RecvConnectionState
 {
-    Length,
-    Payload,
-    ReadyToProcess,
+    TotalLength,
+    TotalHeader,
+    PackagePayload,
+    ProcessPackage,
+    FileHeaderLength,
+    FileHeader,
+    FilePayload,
+    FileProcessPackage,
+};
+
+enum class SendConnectionState
+{
+    TotalLength,
+    TotalHeader,
+    PackagePayload,
+    ProcessPackage,
+    FileHeaderLength,
+    FileHeader,
+    FilePayload,
+    FileProcessPackage,
 };
 
 // Connection RAII
@@ -48,14 +71,20 @@ public:
     [[nodiscard]] std::uint32_t get_account_id();
 
     // Handling current connection state
-    [[nodiscard]] std::expected<void,Error> handle_connection(ConnectionController& controller, Database& database);
+    [[nodiscard]] std::expected<void,Error> recv(ConnectionController& controller, Database& database, Storage& storage, SendQueue& send_queue, EpollSocket& epoll_socket);
 
-    [[nodiscard]] std::expected<void,Error> send(Package& package, ConnectionController& connection_controller);
+    [[nodiscard]] std::expected<void,Error> send(ConnectionController& connection_controller, SendQueue& send_queue);
 
     void set_account_id(std::uint32_t new_id);
 
+    bool auth();
+
     std::chrono::system_clock::time_point get_last_activity();
 private:
+    void reset_recv_state();
+
+    void reset_send_state();
+
     Socket socket_;
     SSL* ssl_;
 
@@ -66,14 +95,64 @@ private:
 
     std::uint32_t connection_id_;
 
-    ConnectionState connection_state_;
+    RecvConnectionState recv_connection_state_;
 
-    std::uint32_t received_length_bytes_;
-    std::array<std::byte,8> receive_length_buffer_;
-    std::uint64_t length_;
+    SendConnectionState send_connection_state_;
 
-    std::uint64_t received_payload_bytes_;
-    std::vector<std::byte> receive_payload_buffer_;
+    bool send_initialized_;
+
+    std::array<std::byte,8192> base_recv_buffer_;
+    // recv
+    PackageType recv_package_type_;
+
+    std::uint32_t header_received_bytes_;
+
+    std::uint32_t recv_id_;
+    std::array<std::byte,4> recv_id_buffer_;
+    std::uint32_t recv_id_bytes_;
+
+    std::uint32_t total_length_received_;
+    std::array<std::byte,8> total_length_buffer_;
+    std::uint64_t total_length_recv_;
+
+    std::uint32_t file_header_length_bytes_;
+    std::array<std::byte,8> file_header_length_buffer_;
+    std::uint64_t file_header_length_;
+
+    std::uint64_t received_file_header_bytes_;
+    std::vector<std::byte> file_header_buffer_;
+
+    std::uint64_t received_file_bytes_;
+
+    std::uint64_t recv_file_payload_size_;
+
+    std::uint64_t recv_payload_bytes_;
+    std::vector<std::byte> recv_payload_buffer_;
+
+    std::ofstream ofs_;
+    std::string recv_file_path_;
+
+    // send
+    PackageType send_package_type_;
+
+    std::uint64_t send_total_length_;
+    std::array<std::byte,8> send_total_length_buffer_;
+    std::uint64_t sent_total_length_bytes_;
+
+    std::array<std::byte,4> send_id_buffer_;
+    std::uint32_t sent_total_header_bytes_;
+
+    std::vector<std::byte> send_header_buffer_;
+    std::uint32_t sent_header_bytes_;
+
+    std::array<std::byte,8> send_file_header_length_buffer_;
+    std::uint32_t sent_file_header_length_bytes_;
+
+    std::ifstream ifs_;
+    std::uint64_t sent_file_payload_bytes_;
+    std::array<std::byte,8192> send_file_buffer_;
+    std::size_t send_file_buffer_size_;
+    std::size_t sent_file_buffer_bytes_;
 
     // todo make ping model with dynamic maximum last activity
     std::chrono::system_clock::time_point last_activity_;

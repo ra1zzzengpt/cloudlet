@@ -10,19 +10,60 @@
 #include "cloudlet-protocol/error/protocol_error.hpp"
 #include "cloudlet-protocol/parsers/protocol_parser.hpp"
 #include "cloudlet-protocol/recv/recv.hpp"
-#include "cloudlet-protocol/utils/send_all.hpp"
-#include "cloudlet-protocol/utils/send_frame.hpp"
+#include "cloudlet-protocol/utils/bytes_cast.hpp"
 #include "controller/connection_controller.hpp"
 #include "database/database.hpp"
 #include "handlers/package_handler.hpp"
+#include "queue/send_queue.hpp"
+#include <nlohmann/json.hpp>
 
-Connection::Connection(Socket socket, SSL* ssl, std::string ip_address, std::uint16_t port, std::uint32_t connection_id) : socket_(
-        std::move(socket)), ssl_(ssl), ip_address_(std::move(ip_address)), port_(port), account_id_(0),
+#include "cloudlet-protocol/send/send.hpp"
+#include "storage/storage.hpp"
+
+Connection::Connection(Socket socket, SSL* ssl, std::string ip_address, std::uint16_t port, std::uint32_t connection_id)
+    : socket_(std::move(socket)), ssl_(ssl), ip_address_(std::move(ip_address)),
+    port_(port),
+    account_id_(0),
     connection_id_(connection_id),
-    connection_state_(ConnectionState::Length), received_length_bytes_(0), receive_length_buffer_({}), length_(0),
-    received_payload_bytes_(0)
-{
-}
+    recv_connection_state_(RecvConnectionState::TotalLength),
+    send_connection_state_(SendConnectionState::TotalLength),
+    send_initialized_(false),
+    base_recv_buffer_{},
+    recv_package_type_(NonState),
+    header_received_bytes_(0),
+    recv_id_(0),
+    recv_id_buffer_{},
+    recv_id_bytes_(0),
+    total_length_received_(0),
+    total_length_buffer_{},
+    total_length_recv_(0),
+    file_header_length_bytes_(0),
+    file_header_length_buffer_{},
+    file_header_length_(0),
+    received_file_header_bytes_(0),
+    file_header_buffer_{},
+    received_file_bytes_(0),
+    recv_file_payload_size_(0),
+    recv_payload_bytes_(0),
+    recv_payload_buffer_{},
+    ofs_{},
+    recv_file_path_{},
+    send_package_type_(NonState),
+    send_total_length_(0),
+    send_total_length_buffer_{},
+    sent_total_length_bytes_(0),
+    send_id_buffer_{},
+    sent_total_header_bytes_(0),
+    send_header_buffer_{},
+    sent_header_bytes_(0),
+    send_file_header_length_buffer_{},
+    sent_file_header_length_bytes_(0),
+    ifs_{},
+    sent_file_payload_bytes_(0),
+    send_file_buffer_{},
+    send_file_buffer_size_(0),
+    sent_file_buffer_bytes_(0),
+    last_activity_(std::chrono::system_clock::now()) { }
 
 Connection::~Connection()
 {
@@ -32,22 +73,153 @@ Connection::~Connection()
 Connection::Connection(Connection &&other)  noexcept : socket_(std::move(other.socket_)),
                                                        ssl_(std::exchange(other.ssl_, nullptr)),
                                                        ip_address_(std::move(other.ip_address_)), port_(other.port_),
-                                                       account_id_(0),
+                                                       account_id_(other.account_id_),
                                                        connection_id_(other.connection_id_),
-                                                       connection_state_(other.connection_state_),
-                                                       received_length_bytes_(other.received_length_bytes_),
-                                                       receive_length_buffer_(other.receive_length_buffer_),
-                                                       length_(other.length_),
-                                                       received_payload_bytes_(other.received_payload_bytes_) {}
+                                                       recv_connection_state_(other.recv_connection_state_),
+                                                       send_connection_state_(other.send_connection_state_),
+                                                       send_initialized_(other.send_initialized_),
+                                                       base_recv_buffer_(other.base_recv_buffer_),
+                                                       recv_package_type_(other.recv_package_type_),
+                                                       header_received_bytes_(other.header_received_bytes_),
+                                                       recv_id_(other.recv_id_),
+                                                       recv_id_buffer_(other.recv_id_buffer_),
+                                                       recv_id_bytes_(other.recv_id_bytes_),
+                                                       total_length_received_(other.total_length_received_),
+                                                       total_length_buffer_(other.total_length_buffer_),
+                                                       total_length_recv_(other.total_length_recv_),
+                                                       file_header_length_bytes_(other.file_header_length_bytes_),
+                                                       file_header_length_buffer_(other.file_header_length_buffer_),
+                                                       file_header_length_(other.file_header_length_),
+                                                       received_file_header_bytes_(other.received_file_header_bytes_),
+                                                       file_header_buffer_(std::move(other.file_header_buffer_)),
+                                                       received_file_bytes_(other.received_file_bytes_),
+                                                       recv_file_payload_size_(other.recv_file_payload_size_),
+                                                       recv_payload_bytes_(other.recv_payload_bytes_),
+                                                       recv_payload_buffer_(std::move(other.recv_payload_buffer_)),
+                                                       ofs_(std::move(other.ofs_)),
+                                                       recv_file_path_(std::move(other.recv_file_path_)),
+                                                       send_package_type_(other.send_package_type_),
+                                                       send_total_length_(other.send_total_length_),
+                                                       send_total_length_buffer_(other.send_total_length_buffer_),
+                                                       sent_total_length_bytes_(other.sent_total_length_bytes_),
+                                                       send_id_buffer_(other.send_id_buffer_),
+                                                       sent_total_header_bytes_(other.sent_total_header_bytes_),
+                                                       send_header_buffer_(std::move(other.send_header_buffer_)),
+                                                       sent_header_bytes_(other.sent_header_bytes_),
+                                                       send_file_header_length_buffer_(other.send_file_header_length_buffer_),
+                                                       sent_file_header_length_bytes_(other.sent_file_header_length_bytes_),
+                                                       ifs_(std::move(other.ifs_)),
+                                                       sent_file_payload_bytes_(other.sent_file_payload_bytes_),
+                                                       send_file_buffer_(other.send_file_buffer_),
+                                                       send_file_buffer_size_(other.send_file_buffer_size_),
+                                                       sent_file_buffer_bytes_(other.sent_file_buffer_bytes_),
+                                                       last_activity_(other.last_activity_) {}
 
 Connection &Connection::operator=(Connection &&other) noexcept
 {
     if (this != &other)
     {
+        SSL_free(ssl_);
         socket_ = std::move(other.socket_);
         ssl_ = std::exchange(other.ssl_, nullptr);
+        ip_address_ = std::move(other.ip_address_);
+        port_ = other.port_;
+        account_id_ = other.account_id_;
+        connection_id_ = other.connection_id_;
+        recv_connection_state_ = other.recv_connection_state_;
+        send_connection_state_ = other.send_connection_state_;
+        send_initialized_ = other.send_initialized_;
+        base_recv_buffer_ = other.base_recv_buffer_;
+        recv_package_type_ = other.recv_package_type_;
+        header_received_bytes_ = other.header_received_bytes_;
+        recv_id_ = other.recv_id_;
+        recv_id_buffer_ = other.recv_id_buffer_;
+        recv_id_bytes_ = other.recv_id_bytes_;
+        total_length_received_ = other.total_length_received_;
+        total_length_buffer_ = other.total_length_buffer_;
+        total_length_recv_ = other.total_length_recv_;
+        file_header_length_bytes_ = other.file_header_length_bytes_;
+        file_header_length_buffer_ = other.file_header_length_buffer_;
+        file_header_length_ = other.file_header_length_;
+        received_file_header_bytes_ = other.received_file_header_bytes_;
+        file_header_buffer_ = std::move(other.file_header_buffer_);
+        received_file_bytes_ = other.received_file_bytes_;
+        recv_file_payload_size_ = other.recv_file_payload_size_;
+        recv_payload_bytes_ = other.recv_payload_bytes_;
+        recv_payload_buffer_ = std::move(other.recv_payload_buffer_);
+        ofs_ = std::move(other.ofs_);
+        recv_file_path_ = std::move(other.recv_file_path_);
+        send_package_type_ = other.send_package_type_;
+        send_total_length_ = other.send_total_length_;
+        send_total_length_buffer_ = other.send_total_length_buffer_;
+        sent_total_length_bytes_ = other.sent_total_length_bytes_;
+        send_id_buffer_ = other.send_id_buffer_;
+        sent_total_header_bytes_ = other.sent_total_header_bytes_;
+        send_header_buffer_ = std::move(other.send_header_buffer_);
+        sent_header_bytes_ = other.sent_header_bytes_;
+        send_file_header_length_buffer_ = other.send_file_header_length_buffer_;
+        sent_file_header_length_bytes_ = other.sent_file_header_length_bytes_;
+        ifs_ = std::move(other.ifs_);
+        sent_file_payload_bytes_ = other.sent_file_payload_bytes_;
+        send_file_buffer_ = other.send_file_buffer_;
+        send_file_buffer_size_ = other.send_file_buffer_size_;
+        sent_file_buffer_bytes_ = other.sent_file_buffer_bytes_;
+        last_activity_ = other.last_activity_;
     }
     return *this;
+}
+
+void Connection::reset_recv_state()
+{
+    if (ofs_.is_open())
+    {
+        ofs_.close();
+    }
+
+    recv_connection_state_ = RecvConnectionState::TotalLength;
+    recv_package_type_ = NonState;
+    header_received_bytes_ = 0;
+    recv_id_ = 0;
+    recv_id_buffer_.fill(std::byte{});
+    recv_id_bytes_ = 0;
+    total_length_received_ = 0;
+    total_length_buffer_.fill(std::byte{});
+    total_length_recv_ = 0;
+    file_header_length_bytes_ = 0;
+    file_header_length_buffer_.fill(std::byte{});
+    file_header_length_ = 0;
+    received_file_header_bytes_ = 0;
+    file_header_buffer_.clear();
+    received_file_bytes_ = 0;
+    recv_file_payload_size_ = 0;
+    recv_payload_bytes_ = 0;
+    recv_payload_buffer_.clear();
+    recv_file_path_.clear();
+}
+
+void Connection::reset_send_state()
+{
+    if (ifs_.is_open())
+    {
+        ifs_.close();
+    }
+
+    send_connection_state_ = SendConnectionState::TotalLength;
+    send_initialized_ = false;
+    send_package_type_ = NonState;
+    send_total_length_ = 0;
+    send_total_length_buffer_.fill(std::byte{});
+    sent_total_length_bytes_ = 0;
+    send_id_buffer_.fill(std::byte{});
+    sent_total_header_bytes_ = 0;
+    send_header_buffer_.clear();
+    sent_header_bytes_ = 0;
+    send_file_header_length_buffer_.fill(std::byte{});
+    sent_file_header_length_bytes_ = 0;
+    sent_file_payload_bytes_ = 0;
+    send_file_buffer_.fill(std::byte{});
+    send_file_buffer_size_ = 0;
+    sent_file_buffer_bytes_ = 0;
 }
 
 Socket& Connection::get_socket()
@@ -68,88 +240,205 @@ std::uint32_t Connection::get_connection_id()
 
 // Handling your connection
 // Starting from receiving length bytes to buffer (8 bytes)
-std::expected<void, Error> Connection::handle_connection(ConnectionController& controller, Database& database)
+std::expected<void, Error> Connection::recv(ConnectionController& controller, Database& database, Storage& storage, SendQueue& send_queue, EpollSocket& epoll_socket)
 {
-    // base buffer only for 1024 bytes
-    std::array<std::byte,1024> buffer;
-
-    if (const auto sent = recvPart(ssl_, buffer); !sent.has_value())
+    if (const auto recv = recvPart(ssl_, base_recv_buffer_); !recv.has_value())
     {
-        if (sent.error().type == ProtocolErrorType::ConnectionClosed)
+        if (recv.error().type == ProtocolErrorType::ConnectionClosed)
         {
             controller.remove_connection(connection_id_);
-            return {};
+            return std::unexpected{Error{.type = CONNECTION_CLOSED, .message = recv.error().message}};
         }
-        if (sent.error().type != ProtocolErrorType::WouldBlock)
+        if (recv.error().type != ProtocolErrorType::WouldBlock)
         {
-            return std::unexpected{Error{.type = RecvConnection, .message = sent.error().message}};
+            return std::unexpected{Error{.type = RecvConnection, .message = recv.error().message}};
         }
-        return {};
     } else
     {
         last_activity_ = std::chrono::system_clock::now();
         std::uint32_t cursor{0};
-        while (cursor < sent.value())
+        // ALL PACKAGES:
+        // Average package: [TOTAL LENGTH][COMMAND ID][CLIENT REQUEST ID][HEADER JSON RESPONSE]
+        // File package: [TOTAL LENGTH][COMMAND ID][CLIENT REQUEST ID][SUBHEADER LENGTH][SUBHEADER JSON METADATA][FILE BYTES]
+        while (cursor < recv.value())
         {
-            if (connection_state_ == ConnectionState::Length)
+            // TAKING FIRST 8 BYTES AS TOTAL NEXT PACKAGE LENGTH
+            if (recv_connection_state_ == RecvConnectionState::TotalLength)
             {
-                receive_length_buffer_[received_length_bytes_] = buffer[cursor];
-                ++received_length_bytes_;
-                if (received_length_bytes_ == receive_length_buffer_.size())
+                total_length_buffer_[total_length_received_] = base_recv_buffer_[cursor];
+                ++total_length_received_;
+                if (total_length_received_ == total_length_buffer_.size())
                 {
-                    std::memcpy(&length_,receive_length_buffer_.data(),sizeof(length_));
-                    if (length_ < MINIMUM_PAYLOAD_SIZE || length_ > MAXIMUM_PAYLOAD_SIZE)
+                    std::memcpy(&total_length_recv_,total_length_buffer_.data(),sizeof(total_length_recv_));
+                    if (!auth() && (total_length_recv_ < MINIMUM_PAYLOAD_SIZE || total_length_recv_ > MAXIMUM_UNAUTH_PAYLOAD_SIZE))
                     {
                         controller.remove_connection(connection_id_);
                         return std::unexpected{Error{.type = UnexpectedLength, .message = "very big length"}};
                     }
-                    receive_payload_buffer_.resize(length_);
-                    connection_state_ = ConnectionState::Payload;
+                    if (auth() && (total_length_recv_ < MINIMUM_PAYLOAD_SIZE || total_length_recv_ > MAXIMUM_PAYLOAD_SIZE))
+                    {
+                        controller.remove_connection(connection_id_);
+                        return std::unexpected{Error{.type = UnexpectedLength, .message = "very big length"}};
+                    }
+                    recv_connection_state_ = RecvConnectionState::TotalHeader;
                 }
-                cursor++;
+                ++cursor;
                 continue;
             }
-            if (connection_state_ == ConnectionState::Payload)
+            // taking bytes after total length
+            // TAKING
+            // COMMAND BYTE
+            // ID BYTE
+            if (recv_connection_state_ == RecvConnectionState::TotalHeader)
             {
-                if (received_payload_bytes_ == 0)
+                if (header_received_bytes_ == 0)
                 {
-                    PackageType type = static_cast<PackageType>(static_cast<std::uint8_t>(buffer[cursor]));
-                    if (account_id_ == 0 && (type != Login && type != Register))
+                    recv_package_type_ = static_cast<PackageType>(static_cast<std::uint8_t>(base_recv_buffer_[cursor]));
+                    ++header_received_bytes_;
+                    if (account_id_ == 0 && (recv_package_type_ != Login && recv_package_type_ != Register))
                     {
                         controller.remove_connection(connection_id_);
                         return std::unexpected{Error{.type = UnablePackage, .message = "try to send unable package"}};
                     }
-                }
-                receive_payload_buffer_[received_payload_bytes_] = buffer[cursor];
-                ++received_payload_bytes_;
-                if (received_payload_bytes_ == length_)
-                {
-                    connection_state_ = ConnectionState::ReadyToProcess;
-                    received_length_bytes_ = 0;
-                    received_payload_bytes_ = 0;
-                }
-                cursor++;
-            }
-            if (connection_state_ == ConnectionState::ReadyToProcess)
-            {
-                if (auto decoded = decode_package(receive_payload_buffer_); !decoded.has_value())
-                {
-                    controller.remove_connection(connection_id_);
-                    return std::unexpected{Error{.type = DecodeError, .message = decoded.error().message}};
-                } else
-                {
-                    if (auto handled = package_handler(decoded.value(), *this, controller, database); !handled.has_value())
+                    if (recv_package_type_ != File)
                     {
-                        receive_length_buffer_ = {};
-                        receive_payload_buffer_ = {};
-                        connection_state_ = ConnectionState::Length;
-                        return std::unexpected{handled.error()};
+                        recv_payload_buffer_.resize(total_length_recv_ - MINIMUM_PAYLOAD_SIZE);
+                    }
+                    ++cursor;
+                    continue;
+                }
+                recv_id_buffer_[recv_id_bytes_] = base_recv_buffer_[cursor];
+                ++recv_id_bytes_;
+                if (recv_id_bytes_ == recv_id_buffer_.size())
+                {
+                    std::memcpy(&recv_id_,recv_id_buffer_.data(),sizeof(recv_id_));
+                    if (recv_package_type_ == File)
+                    {
+                        recv_connection_state_ = RecvConnectionState::FileHeaderLength;
+                    } else if (recv_payload_buffer_.empty())
+                    {
+                        recv_connection_state_ = RecvConnectionState::ProcessPackage;
+                    } else
+                    {
+                        recv_connection_state_ = RecvConnectionState::PackagePayload;
                     }
                 }
-                connection_state_ = ConnectionState::Length;
-                receive_length_buffer_ = {};
-                receive_payload_buffer_ = {};
-                length_ = 0;
+                ++cursor;
+                if (recv_connection_state_ != RecvConnectionState::ProcessPackage)
+                {
+                    continue;
+                }
+            }
+            if (recv_connection_state_ == RecvConnectionState::PackagePayload)
+            {
+                recv_payload_buffer_[recv_payload_bytes_] = base_recv_buffer_[cursor];
+                ++recv_payload_bytes_;
+                ++cursor;
+                if (recv_payload_bytes_ == total_length_recv_ - MINIMUM_PAYLOAD_SIZE)
+                {
+                    recv_connection_state_ = RecvConnectionState::ProcessPackage;
+                } else
+                {
+                    continue;
+                }
+            }
+            // TAKES 8 BYTES FOR KNOWN LENGTH OF METADATA
+            if (recv_connection_state_ == RecvConnectionState::FileHeaderLength)
+            {
+                file_header_length_buffer_[file_header_length_bytes_] = base_recv_buffer_[cursor];
+                ++file_header_length_bytes_;
+                if (file_header_length_bytes_ == file_header_length_buffer_.size())
+                {
+                    std::memcpy(&file_header_length_,file_header_length_buffer_.data(),sizeof(file_header_length_));
+                    constexpr std::uint64_t file_frame_overhead = MINIMUM_PAYLOAD_SIZE + sizeof(std::uint64_t);
+                    if (total_length_recv_ < file_frame_overhead ||
+                        file_header_length_ == 0 ||
+                        file_header_length_ > MAXIMUM_HEADER_SIZE ||
+                        file_header_length_ > total_length_recv_ - file_frame_overhead)
+                    {
+                        controller.remove_connection(connection_id_);
+                        return std::unexpected{Error{.type = UnablePackage, .message = "try to send unable package"}};
+                    }
+                    recv_file_payload_size_ = total_length_recv_ - file_frame_overhead - file_header_length_;
+                    file_header_buffer_.resize(file_header_length_);
+                    recv_connection_state_ = RecvConnectionState::FileHeader;
+                }
+                ++cursor;
+                continue;
+            }
+            // TAKES BYTES OF JSON METADATA
+            if (recv_connection_state_ == RecvConnectionState::FileHeader)
+            {
+                file_header_buffer_[received_file_header_bytes_] = base_recv_buffer_[cursor];
+                ++received_file_header_bytes_;
+                if (received_file_header_bytes_ == file_header_length_)
+                {
+                    auto parsed = bytesToString(file_header_buffer_);
+                    try
+                    {
+                        // {
+                        // path:
+                        // }
+                        nlohmann::json json = nlohmann::json::parse(parsed);
+
+                        recv_file_path_ = json["path"].get<std::string>();
+                    } catch (nlohmann::json::exception& e)
+                    {
+                        return std::unexpected{Error{.type = UnablePackage,
+                            .message = "can't parse header of file package" + std::string(e.what())}};
+                    }
+                    if (auto opened = storage.create_and_open<std::ofstream>(account_id_,recv_file_path_); !opened.has_value())
+                    {
+                        // closing connection because next N bytes will wake up our epoll thread
+                        controller.remove_connection(connection_id_);
+                        return std::unexpected{opened.error()};
+                    } else
+                    {
+                        ofs_ = std::move(opened.value());
+                    }
+                    recv_connection_state_ = recv_file_payload_size_ == 0
+                        ? RecvConnectionState::FileProcessPackage
+                        : RecvConnectionState::FilePayload;
+                }
+                ++cursor;
+                if (recv_connection_state_ != RecvConnectionState::FileProcessPackage)
+                {
+                    continue;
+                }
+            }
+            if (recv_connection_state_ == RecvConnectionState::FilePayload)
+            {
+                // todo rewrite for second buffer (cost of write for 1 byte)
+                ofs_.write(reinterpret_cast<const char *>(&base_recv_buffer_[cursor]),1);
+                ++received_file_bytes_;
+                ++cursor;
+                if (received_file_bytes_ == recv_file_payload_size_)
+                {
+                    recv_connection_state_ = RecvConnectionState::FileProcessPackage;
+                } else
+                {
+                    continue;
+                }
+            }
+            if (recv_connection_state_ == RecvConnectionState::ProcessPackage)
+            {
+                Package package{.type = recv_package_type_, .id = recv_id_, .data = recv_payload_buffer_};
+                reset_recv_state();
+                if (auto handled = package_handler(package, *this, controller, database, send_queue, storage, epoll_socket); !handled.has_value())
+                {
+                    return std::unexpected{handled.error()};
+                }
+                continue;
+            }
+            if (recv_connection_state_ == RecvConnectionState::FileProcessPackage)
+            {
+                Package package = Package::create(recv_package_type_, recv_id_, file_header_buffer_);
+                reset_recv_state();
+                if (auto handled = package_handler(package,*this,controller,database, send_queue,storage, epoll_socket); !handled.has_value())
+                {
+                    return std::unexpected{handled.error()};
+                }
+                continue;
             }
         }
     }
@@ -162,23 +451,264 @@ std::uint32_t Connection::get_account_id()
     return account_id_;
 }
 
-std::expected<void, Error> Connection::send(Package& package, ConnectionController& connection_controller)
+std::expected<void, Error> Connection::send(ConnectionController& controller, SendQueue& send_queue)
 {
-    if (auto encoded = encode_package(package); !encoded.has_value())
+    while (!send_queue.get(connection_id_).empty())
     {
-        return std::unexpected{Error{.type = SendError, .message = encoded.error().message}};
-    } else
-    {
-        if (auto sent = sendFrame(ssl_, encoded.value()); !sent.has_value())
+        if (!send_initialized_)
         {
-            if (sent.error().type == ProtocolErrorType::ConnectionClosed)
+            auto& next_send = send_queue.get(connection_id_).front();
+            send_total_length_ = next_send.total_length;
+            std::memcpy(send_total_length_buffer_.data(), asBytes(send_total_length_).data(), send_total_length_buffer_.size());
+            std::memcpy(send_id_buffer_.data(), asBytes(next_send.id).data(), send_id_buffer_.size());
+            send_package_type_ = next_send.package_type;
+            send_header_buffer_ = next_send.package_header;
+
+            if (send_package_type_ == File)
             {
-                connection_controller.remove_connection(connection_id_);
+                ifs_ = std::move(next_send.file_stream);
+                const std::uint64_t file_header_size = next_send.header_size;
+                std::memcpy(send_file_header_length_buffer_.data(), asBytes(file_header_size).data(),send_file_header_length_buffer_.size());
+
+                if (!ifs_.is_open())
+                {
+                    return std::unexpected{Error{.type = CANT_OPEN_FILE, .message = "cannot open file."}};
+                }
             }
-            return std::unexpected{Error{.type = SendError, .message = sent.error().message}};
+
+            send_initialized_ = true;
+        }
+        if (send_connection_state_ == SendConnectionState::TotalLength)
+        {
+            if (auto sent = sendPart(ssl_,send_total_length_buffer_,sent_total_length_bytes_); !sent.has_value())
+            {
+                if (sent.error().type == ProtocolErrorType::ConnectionClosed)
+                {
+                    controller.remove_connection(connection_id_);
+                    send_queue.remove(connection_id_);
+                    return std::unexpected{Error{.type = CONNECTION_CLOSED, .message = sent.error().message}};
+                }
+                if (sent.error().type == ProtocolErrorType::WouldBlock)
+                {
+                    return {};
+                }
+                return std::unexpected{Error{.type = SendError, . message = sent.error().message}};
+            } else
+            {
+                sent_total_length_bytes_ += sent.value();
+                if (sent_total_length_bytes_ == send_total_length_buffer_.size())
+                {
+                    send_connection_state_ = SendConnectionState::TotalHeader;
+                }
+                continue;
+            }
+        }
+        if (send_connection_state_ == SendConnectionState::TotalHeader)
+        {
+            if (sent_total_header_bytes_ == 0)
+            {
+                if (auto sent = sendPart(ssl_,asBytes(send_package_type_),0); !sent.has_value())
+                {
+                    if (sent.error().type == ProtocolErrorType::ConnectionClosed)
+                    {
+                        controller.remove_connection(connection_id_);
+                        send_queue.remove(connection_id_);
+                        return std::unexpected{Error{.type = CONNECTION_CLOSED, .message = sent.error().message}};
+                    }
+                    if (sent.error().type == ProtocolErrorType::WouldBlock)
+                    {
+                        return {};
+                    }
+                    return std::unexpected{Error{.type = SendError, . message = sent.error().message}};
+                } else
+                {
+                    sent_total_header_bytes_ += sent.value();
+                }
+                continue;
+            }
+
+            if (auto sent = sendPart(ssl_,send_id_buffer_,sent_total_header_bytes_ - 1); !sent.has_value())
+            {
+                if (sent.error().type == ProtocolErrorType::ConnectionClosed)
+                {
+                    controller.remove_connection(connection_id_);
+                    send_queue.remove(connection_id_);
+                    return std::unexpected{Error{.type = CONNECTION_CLOSED, .message = sent.error().message}};
+                }
+                if (sent.error().type == ProtocolErrorType::WouldBlock)
+                {
+                    return {};
+                }
+                return std::unexpected{Error{.type = SendError, . message = sent.error().message}};
+            } else
+            {
+                sent_total_header_bytes_ += sent.value();
+                if (sent_total_header_bytes_ == send_id_buffer_.size() + 1)
+                {
+                    if (send_package_type_ != File)
+                    {
+                        send_connection_state_ = SendConnectionState::PackagePayload;
+                    } else
+                    {
+                        send_connection_state_ = SendConnectionState::FileHeaderLength;
+                    }
+                    continue;
+                }
+            }
+        }
+        if (send_connection_state_ == SendConnectionState::PackagePayload)
+        {
+            if (send_header_buffer_.empty())
+            {
+                send_connection_state_ = SendConnectionState::ProcessPackage;
+                continue;
+            }
+
+            if (auto sent = sendPart(ssl_,send_header_buffer_,sent_header_bytes_); !sent.has_value())
+            {
+                if (sent.error().type == ProtocolErrorType::ConnectionClosed)
+                {
+                    controller.remove_connection(connection_id_);
+                    send_queue.remove(connection_id_);
+                    return std::unexpected{Error{.type = CONNECTION_CLOSED, .message = sent.error().message}};
+                }
+                if (sent.error().type == ProtocolErrorType::WouldBlock)
+                {
+                    return {};
+                }
+                return std::unexpected{Error{.type = SendError, . message = sent.error().message}};
+            } else
+            {
+                sent_header_bytes_ += sent.value();
+                if (sent_header_bytes_ == send_header_buffer_.size())
+                {
+                    send_connection_state_ = SendConnectionState::ProcessPackage;
+                }
+                continue;
+            }
+        }
+        if (send_connection_state_ == SendConnectionState::FileHeaderLength)
+        {
+            if (auto sent = sendPart(ssl_,send_file_header_length_buffer_,sent_file_header_length_bytes_); !sent.has_value())
+            {
+                if (sent.error().type == ProtocolErrorType::ConnectionClosed)
+                {
+                    controller.remove_connection(connection_id_);
+                    send_queue.remove(connection_id_);
+                    return std::unexpected{Error{.type = CONNECTION_CLOSED, .message = sent.error().message}};
+                }
+                if (sent.error().type == ProtocolErrorType::WouldBlock)
+                {
+                    return {};
+                }
+                return std::unexpected{Error{.type = SendError, . message = sent.error().message}};
+            } else
+            {
+                sent_file_header_length_bytes_ += sent.value();
+                if (sent_file_header_length_bytes_ == send_file_header_length_buffer_.size())
+                {
+                    send_connection_state_ = SendConnectionState::FileHeader;
+                    continue;
+                }
+            }
+        }
+        if (send_connection_state_ == SendConnectionState::FileHeader)
+        {
+            if (auto sent = sendPart(ssl_,send_header_buffer_,sent_header_bytes_); !sent.has_value())
+            {
+                if (sent.error().type == ProtocolErrorType::ConnectionClosed)
+                {
+                    controller.remove_connection(connection_id_);
+                    send_queue.remove(connection_id_);
+                    return std::unexpected{Error{.type = CONNECTION_CLOSED, .message = sent.error().message}};
+                }
+                if (sent.error().type == ProtocolErrorType::WouldBlock)
+                {
+                    return {};
+                }
+                return std::unexpected{Error{.type = SendError, . message = sent.error().message}};
+            } else
+            {
+                sent_header_bytes_ += sent.value();
+                if (sent_header_bytes_ == send_header_buffer_.size())
+                {
+                    send_connection_state_ = SendConnectionState::FilePayload;
+                }
+                continue;
+            }
+        }
+        if (send_connection_state_ == SendConnectionState::FilePayload)
+        {
+            const std::uint64_t file_size = send_queue.get(connection_id_).front().file_size;
+            if (sent_file_payload_bytes_ == file_size)
+            {
+                send_connection_state_ = SendConnectionState::FileProcessPackage;
+                continue;
+            }
+
+            if (sent_file_buffer_bytes_ == send_file_buffer_size_)
+            {
+                const auto remaining_file_bytes = file_size - sent_file_payload_bytes_;
+                const auto bytes_to_read = static_cast<std::streamsize>(
+                    std::min<std::uint64_t>(remaining_file_bytes, send_file_buffer_.size()));
+                ifs_.read(reinterpret_cast<char*>(send_file_buffer_.data()), bytes_to_read);
+                send_file_buffer_size_ = static_cast<std::size_t>(ifs_.gcount());
+                sent_file_buffer_bytes_ = 0;
+
+                if (send_file_buffer_size_ == 0)
+                {
+                    return std::unexpected{Error{.type = SendError, .message = "cannot read file."}};
+                }
+            }
+
+            const std::span<const std::byte> file_chunk{send_file_buffer_.data(), send_file_buffer_size_};
+            if (auto sent = sendPart(ssl_,file_chunk,sent_file_buffer_bytes_); !sent.has_value())
+            {
+                if (sent.error().type == ProtocolErrorType::ConnectionClosed)
+                {
+                    controller.remove_connection(connection_id_);
+                    send_queue.remove(connection_id_);
+                    return std::unexpected{Error{.type = CONNECTION_CLOSED, .message = sent.error().message}};
+                }
+                if (sent.error().type == ProtocolErrorType::WouldBlock)
+                {
+                    return {};
+                }
+                return std::unexpected{Error{.type = SendError, . message = sent.error().message}};
+            } else
+            {
+                sent_file_buffer_bytes_ += sent.value();
+                sent_file_payload_bytes_ += sent.value();
+                if (sent_file_buffer_bytes_ == send_file_buffer_size_)
+                {
+                    send_file_buffer_size_ = 0;
+                    sent_file_buffer_bytes_ = 0;
+                }
+                if (sent_file_payload_bytes_ == file_size)
+                {
+                    send_connection_state_ = SendConnectionState::FileProcessPackage;
+                }
+                continue;
+            }
+        }
+        if (send_connection_state_ == SendConnectionState::FileProcessPackage)
+        {
+            // TODO !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
+            // TODO IF CONNECTION LOST BUT FILE NOT FULLY DOWNLOADED WE MUST DELETE WHIS FILE!!!
+            // TODO !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
+            send_queue.remove(connection_id_,0);
+            reset_send_state();
+            continue;
+        }
+        if (send_connection_state_ == SendConnectionState::ProcessPackage)
+        {
+            send_queue.remove(connection_id_,0);
+            reset_send_state();
+            continue;
         }
     }
-    return {};
+
+    return std::unexpected{Error{.type = WOULD_STOP_EPOLLOUT, .message = "stop epollout."}};
 }
 
 void Connection::set_account_id(std::uint32_t new_id)
@@ -189,4 +719,9 @@ void Connection::set_account_id(std::uint32_t new_id)
 std::chrono::system_clock::time_point Connection::get_last_activity()
 {
     return last_activity_;
+}
+
+bool Connection::auth()
+{
+    return account_id_ != 0;
 }

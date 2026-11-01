@@ -31,6 +31,14 @@ std::expected<std::int32_t,Error> EpollSocket::add(std::int32_t fd, std::int32_t
     return add(fd, event);
 }
 
+std::expected<std::int32_t, Error> EpollSocket::mod(std::int32_t fd, std::int32_t events)
+{
+    epoll_event event{};
+    event.data.fd = fd;
+    event.events = events;
+    return mod(fd, events);
+}
+
 std::expected<std::int32_t,Error> EpollSocket::add(const std::int32_t fd, epoll_event event)
 {
     if (auto ep_ctl = epoll_ctl(fd_, EPOLL_CTL_ADD, fd, &event); ep_ctl != -1)
@@ -47,6 +55,15 @@ std::expected<std::int32_t,Error> EpollSocket::rm(const std::int32_t fd)
         return ep_ctl;
     }
     return std::unexpected{Error{.type = EpollRemove, .message = "epoll_ctl EPOLL_CTL_DEL failed."}};
+}
+
+std::expected<std::int32_t,Error> EpollSocket::mod(const std::int32_t fd, epoll_event new_event)
+{
+    if (auto ep_ctl = epoll_ctl(fd_, EPOLL_CTL_MOD, fd, &new_event); ep_ctl != -1)
+    {
+        return ep_ctl;
+    }
+    return std::unexpected{Error{.type = EpollMod, .message = "epoll_ctl EPOLL_CTL_MOD failed."}};
 }
 
 const std::array<epoll_event, 256> &EpollSocket::get_events() const

@@ -22,12 +22,15 @@ public:
 
     std::expected<std::int32_t,Error> rm(std::int32_t fd);
 
+    std::expected<std::int32_t,Error> mod(std::int32_t fd, std::int32_t event);
+
     [[nodiscard]] const std::array<epoll_event,256>& get_events() const;
 
     std::expected<std::int32_t,Error> wait(std::int32_t timeout = -1);
 private:
     int fd_;
     std::expected<std::int32_t,Error> add(std::int32_t fd, epoll_event event);
+    std::expected<std::int32_t,Error> mod(std::int32_t fd, epoll_event new_event);
 
     std::array<epoll_event,256> events_{};
 };

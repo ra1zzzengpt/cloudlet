@@ -1,0 +1,54 @@
+#ifndef CLOUDLET_SEND_HPP
+#define CLOUDLET_SEND_HPP
+#include <cstdint>
+#include <fstream>
+#include <vector>
+
+#include "send_type.hpp"
+#include "cloudlet-protocol/package/package_type.hpp"
+
+struct Send
+{
+    std::uint64_t total_length;
+    PackageType package_type;
+
+    // for package type
+    std::uint32_t id;
+
+    std::uint32_t header_size;
+    std::vector<std::byte> package_header;
+
+    // for file type
+    std::string file_path;
+    std::ifstream file_stream;
+    std::uint64_t file_size;
+
+    static Send create_package(PackageType package_type, std::uint32_t id, std::vector<std::byte> package_header)
+    {
+        return Send{
+            .total_length = package_header.size() + sizeof(std::uint32_t) + sizeof(std::uint8_t),
+            .package_type = package_type,
+            .id = id,
+            .header_size = static_cast<std::uint32_t>(package_header.size()),
+            .package_header = package_header
+        };
+    }
+
+    static Send create_file_package(PackageType package_type, std::uint32_t& id, std::vector<std::byte>& package_header,
+        std::ifstream& file_stream, std::uint64_t& file_size, std::string& file_path)
+    {
+        return Send
+        {
+            .total_length = package_header.size() + file_size + sizeof(id) + sizeof(std::uint8_t),
+            .package_type = package_type,
+            .id = id,
+            .header_size = static_cast<std::uint32_t>(package_header.size()),
+            .package_header = package_header,
+            .file_path = file_path,
+            .file_stream = std::move(file_stream),
+            .file_size = file_size,
+        };
+    }
+};
+
+#endif //CLOUDLET_SEND_HPP
