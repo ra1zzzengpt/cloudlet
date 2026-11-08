@@ -21,6 +21,9 @@
 #include "cloudlet-protocol/utils/send_frame.hpp"
 #include <cloudlet-protocol/error/protocol_error.hpp>
 
+#include "cloudlet-client/core/gateways/i_requests_queue_gateway.hpp"
+#include "cloudlet-protocol/utils/bytes_cast.hpp"
+
 Connection::~Connection()
 {
     SSL_shutdown(ssl_);
@@ -92,17 +95,248 @@ std::expected<void,CoreError> Connection::connect(std::string &path_to_CA_file, 
 }
 
 // use sendFrame (while not all sent)
-std::expected<void, CoreError> Connection::send(std::span<std::byte> payload)
+std::expected<void, CoreError> Connection::send(IRequestsQueueGateway& requests_queue)
 {
-    if (auto sent = sendFrame(ssl_,payload); !sent.has_value())
+    while (!send_queue.get(connection_id_).empty())
     {
-        if (sent.error().type == ProtocolErrorType::ConnectionClosed)
+        if (!send_initialized_)
         {
-            return std::unexpected{CoreError{.type = ConnectionClosed, .message = sent.error().message}};
+            auto& next_send = send_queue.get(connection_id_).front();
+            send_total_length_ = next_send.total_length;
+            std::memcpy(send_total_length_buffer_.data(), asBytes(send_total_length_).data(), send_total_length_buffer_.size());
+            std::memcpy(send_id_buffer_.data(), asBytes(next_send.id).data(), send_id_buffer_.size());
+            send_package_type_ = next_send.package_type;
+            send_header_buffer_ = next_send.package_header;
+
+            if (send_package_type_ == File)
+            {
+                ifs_ = std::move(next_send.file_stream);
+                const std::uint64_t file_header_size = next_send.header_size;
+                std::memcpy(send_file_header_length_buffer_.data(), asBytes(file_header_size).data(),send_file_header_length_buffer_.size());
+
+                if (!ifs_.is_open())
+                {
+                    return std::unexpected{CoreError{.type = CANT_OPEN_FILE, .message = "cannot open file."}};
+                }
+            }
+
+            send_initialized_ = true;
         }
-        return std::unexpected{CoreError{.type = SentError, .message = sent.error().message}};
+        if (send_connection_state_ == SendConnectionState::TotalLength)
+        {
+            if (auto sent = sendPart(ssl_,send_total_length_buffer_,sent_total_length_bytes_); !sent.has_value())
+            {
+                if (sent.error().type == ProtocolErrorType::ConnectionClosed)
+                {
+                    return std::unexpected{CoreError{.type = CONNECTION_CLOSED, .message = sent.error().message}};
+                }
+                if (sent.error().type == ProtocolErrorType::WouldBlock)
+                {
+                    return {};
+                }
+                return std::unexpected{CoreError{.type = SendError, . message = sent.error().message}};
+            } else
+            {
+                sent_total_length_bytes_ += sent.value();
+                if (sent_total_length_bytes_ == send_total_length_buffer_.size())
+                {
+                    send_connection_state_ = SendConnectionState::TotalHeader;
+                }
+                continue;
+            }
+        }
+        if (send_connection_state_ == SendConnectionState::TotalHeader)
+        {
+            if (sent_total_header_bytes_ == 0)
+            {
+                if (auto sent = sendPart(ssl_,asBytes(send_package_type_),0); !sent.has_value())
+                {
+                    if (sent.error().type == ProtocolErrorType::ConnectionClosed)
+                    {
+                        return std::unexpected{Error{.type = CONNECTION_CLOSED, .message = sent.error().message}};
+                    }
+                    if (sent.error().type == ProtocolErrorType::WouldBlock)
+                    {
+                        return {};
+                    }
+                    return std::unexpected{Error{.type = SendError, . message = sent.error().message}};
+                } else
+                {
+                    sent_total_header_bytes_ += sent.value();
+                }
+                continue;
+            }
+
+            if (auto sent = sendPart(ssl_,send_id_buffer_,sent_total_header_bytes_ - 1); !sent.has_value())
+            {
+                if (sent.error().type == ProtocolErrorType::ConnectionClosed)
+                {
+                    return std::unexpected{CoreError{.type = CONNECTION_CLOSED, .message = sent.error().message}};
+                }
+                if (sent.error().type == ProtocolErrorType::WouldBlock)
+                {
+                    return {};
+                }
+                return std::unexpected{CoreError{.type = SendError, . message = sent.error().message}};
+            } else
+            {
+                sent_total_header_bytes_ += sent.value();
+                if (sent_total_header_bytes_ == send_id_buffer_.size() + 1)
+                {
+                    if (send_package_type_ != File)
+                    {
+                        send_connection_state_ = SendConnectionState::PackagePayload;
+                    } else
+                    {
+                        send_connection_state_ = SendConnectionState::FileHeaderLength;
+                    }
+                    continue;
+                }
+            }
+        }
+        if (send_connection_state_ == SendConnectionState::PackagePayload)
+        {
+            if (send_header_buffer_.empty())
+            {
+                send_connection_state_ = SendConnectionState::ProcessPackage;
+                continue;
+            }
+
+            if (auto sent = sendPart(ssl_,send_header_buffer_,sent_header_bytes_); !sent.has_value())
+            {
+                if (sent.error().type == ProtocolErrorType::ConnectionClosed)
+                {
+                    return std::unexpected{CoreError{.type = CONNECTION_CLOSED, .message = sent.error().message}};
+                }
+                if (sent.error().type == ProtocolErrorType::WouldBlock)
+                {
+                    return {};
+                }
+                return std::unexpected{CoreError{.type = SendError, . message = sent.error().message}};
+            } else
+            {
+                sent_header_bytes_ += sent.value();
+                if (sent_header_bytes_ == send_header_buffer_.size())
+                {
+                    send_connection_state_ = SendConnectionState::ProcessPackage;
+                }
+                continue;
+            }
+        }
+        if (send_connection_state_ == SendConnectionState::FileHeaderLength)
+        {
+            if (auto sent = sendPart(ssl_,send_file_header_length_buffer_,sent_file_header_length_bytes_); !sent.has_value())
+            {
+                if (sent.error().type == ProtocolErrorType::ConnectionClosed)
+                {
+                    return std::unexpected{CoreError{.type = CONNECTION_CLOSED, .message = sent.error().message}};
+                }
+                if (sent.error().type == ProtocolErrorType::WouldBlock)
+                {
+                    return {};
+                }
+                return std::unexpected{CoreError{.type = SendError, . message = sent.error().message}};
+            } else
+            {
+                sent_file_header_length_bytes_ += sent.value();
+                if (sent_file_header_length_bytes_ == send_file_header_length_buffer_.size())
+                {
+                    send_connection_state_ = SendConnectionState::FileHeader;
+                    continue;
+                }
+            }
+        }
+        if (send_connection_state_ == SendConnectionState::FileHeader)
+        {
+            if (auto sent = sendPart(ssl_,send_header_buffer_,sent_header_bytes_); !sent.has_value())
+            {
+                if (sent.error().type == ProtocolErrorType::ConnectionClosed)
+                {
+                    return std::unexpected{CoreError{.type = CONNECTION_CLOSED, .message = sent.error().message}};
+                }
+                if (sent.error().type == ProtocolErrorType::WouldBlock)
+                {
+                    return {};
+                }
+                return std::unexpected{CoreError{.type = SendError, . message = sent.error().message}};
+            } else
+            {
+                sent_header_bytes_ += sent.value();
+                if (sent_header_bytes_ == send_header_buffer_.size())
+                {
+                    send_connection_state_ = SendConnectionState::FilePayload;
+                }
+                continue;
+            }
+        }
+        if (send_connection_state_ == SendConnectionState::FilePayload)
+        {
+            const std::uint64_t file_size = send_queue.get(connection_id_).front().file_size;
+            if (sent_file_payload_bytes_ == file_size)
+            {
+                send_connection_state_ = SendConnectionState::FileProcessPackage;
+                continue;
+            }
+
+            if (sent_file_buffer_bytes_ == send_file_buffer_size_)
+            {
+                const auto remaining_file_bytes = file_size - sent_file_payload_bytes_;
+                const auto bytes_to_read = static_cast<std::streamsize>(
+                    std::min<std::uint64_t>(remaining_file_bytes, send_file_buffer_.size()));
+                ifs_.read(reinterpret_cast<char*>(send_file_buffer_.data()), bytes_to_read);
+                send_file_buffer_size_ = static_cast<std::size_t>(ifs_.gcount());
+                sent_file_buffer_bytes_ = 0;
+
+                if (send_file_buffer_size_ == 0)
+                {
+                    return std::unexpected{CoreError{.type = SendError, .message = "cannot read file."}};
+                }
+            }
+
+            const std::span<const std::byte> file_chunk{send_file_buffer_.data(), send_file_buffer_size_};
+            if (auto sent = sendPart(ssl_,file_chunk,sent_file_buffer_bytes_); !sent.has_value())
+            {
+                if (sent.error().type == ProtocolErrorType::ConnectionClosed)
+                {
+                    return std::unexpected{CoreError{.type = CONNECTION_CLOSED, .message = sent.error().message}};
+                }
+                if (sent.error().type == ProtocolErrorType::WouldBlock)
+                {
+                    return {};
+                }
+                return std::unexpected{CoreError{.type = SendError, . message = sent.error().message}};
+            } else
+            {
+                sent_file_buffer_bytes_ += sent.value();
+                sent_file_payload_bytes_ += sent.value();
+                if (sent_file_buffer_bytes_ == send_file_buffer_size_)
+                {
+                    send_file_buffer_size_ = 0;
+                    sent_file_buffer_bytes_ = 0;
+                }
+                if (sent_file_payload_bytes_ == file_size)
+                {
+                    send_connection_state_ = SendConnectionState::FileProcessPackage;
+                }
+                continue;
+            }
+        }
+        if (send_connection_state_ == SendConnectionState::FileProcessPackage)
+        {
+            // TODO !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
+            // TODO IF CONNECTION LOST BUT FILE NOT FULLY DOWNLOADED WE MUST DELETE WHIS FILE!!!
+            // TODO !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
+            reset_send_state();
+            continue;
+        }
+        if (send_connection_state_ == SendConnectionState::ProcessPackage)
+        {
+            reset_send_state();
+            continue;
+        }
     }
-    return {};
+
+    return std::unexpected{CoreError{.type = WOULD_STOP_EPOLLOUT, .message = "stop epollout."}};
 }
 
 std::expected<void, CoreError> Connection::recv(IPackageTracer& package_tracer)

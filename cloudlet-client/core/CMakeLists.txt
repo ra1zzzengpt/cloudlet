@@ -40,6 +40,7 @@ add_library(cloudlet-client-core
         gateways/i_package_tracer.hpp
         infrastructure/package_tracer.cpp
         infrastructure/package_tracer.hpp
+        network/domain/send.hpp
 )
 
 target_link_libraries(cloudlet-client-core

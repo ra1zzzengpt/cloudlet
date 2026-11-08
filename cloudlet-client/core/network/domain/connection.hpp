@@ -10,17 +10,31 @@
 #include <span>
 #include <vector>
 #include <openssl/types.h>
+#include <fstream>
 
 #include "socket.hpp"
 #include "cloudlet-client/core/domain/error/core_error.hpp"
 #include "cloudlet-client/core/gateways/i_connection_gateway.hpp"
 #include "cloudlet-client/core/gateways/i_package_tracer.hpp"
+#include "cloudlet-client/core/gateways/i_requests_queue_gateway.hpp"
 
 enum class ConnectionState
 {
     Length,
     Payload,
     Ready
+};
+
+enum class SendConnectionState
+{
+    TotalLength,
+    TotalHeader,
+    PackagePayload,
+    ProcessPackage,
+    FileHeaderLength,
+    FileHeader,
+    FilePayload,
+    FileProcessPackage,
 };
 
 // connection Object (contains SSL* and client socket)
@@ -38,7 +52,7 @@ public:
 
     std::expected<void,CoreError> connect(std::string& path_to_CA_file, std::string& ip_address, std::uint16_t host) override;
 
-    std::expected<void,CoreError> send(std::span<std::byte> payload) override;
+    std::expected<void,CoreError> send(IRequestsQueueGateway& requests_queue) override;
 
     std::expected<void,CoreError> recv(IPackageTracer& package_tracer) override;
 
@@ -56,6 +70,29 @@ private:
 
     std::vector<std::byte> payload_buffer_{};
     std::uint64_t payload_received_{0};
+
+    SendConnectionState send_connection_state_;
+    bool send_initialized_{false};
+    PackageType send_package_type_;
+
+    std::uint64_t send_total_length_;
+    std::array<std::byte,8> send_total_length_buffer_;
+    std::uint64_t sent_total_length_bytes_;
+
+    std::array<std::byte,4> send_id_buffer_;
+    std::uint32_t sent_total_header_bytes_;
+
+    std::vector<std::byte> send_header_buffer_;
+    std::uint32_t sent_header_bytes_;
+
+    std::array<std::byte,8> send_file_header_length_buffer_;
+    std::uint32_t sent_file_header_length_bytes_;
+
+    std::ifstream ifs_;
+    std::uint64_t sent_file_payload_bytes_;
+    std::array<std::byte,8192> send_file_buffer_;
+    std::size_t send_file_buffer_size_;
+    std::size_t sent_file_buffer_bytes_;
 
     SSL_CTX* ctx_{nullptr};
     SSL* ssl_{nullptr};
