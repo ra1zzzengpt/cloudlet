@@ -2,7 +2,7 @@
 
 void SendQueue::add(std::uint32_t connection_id, Send&& new_send)
 {
-    queue_.at(connection_id).push_back(std::move(new_send));
+    queue_[connection_id].push_back(std::move(new_send));
 }
 
 void SendQueue::remove(std::uint32_t connection_id)

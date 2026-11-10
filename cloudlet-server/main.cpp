@@ -100,7 +100,6 @@ int main ()
         {
             epoll_event current_event = epoll_socket.get_events()[i];
             std::int32_t current_fd = current_event.data.fd;
-
             if (current_fd == STDIN_FILENO)
             {
                 std::string line;
@@ -166,6 +165,7 @@ int main ()
                         {
                             std::cout << modded.error().to_string() << std::endl;
                         }
+                        continue;
                     }
                     std::cout << sent.error().to_string() << std::endl;
                 }

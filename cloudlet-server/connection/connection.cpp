@@ -4,6 +4,7 @@
 #include <cstring>
 #include <iostream>
 #include <ostream>
+#include <unistd.h>
 #include <utility>
 #include <openssl/ssl.h>
 
@@ -67,6 +68,7 @@ Connection::Connection(Socket socket, SSL* ssl, std::string ip_address, std::uin
 
 Connection::~Connection()
 {
+    std::cout << connection_id_ << " Deleted\n";
     SSL_free(ssl_);
 }
 
