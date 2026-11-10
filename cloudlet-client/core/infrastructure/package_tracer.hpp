@@ -10,12 +10,12 @@
 #include <cloudlet-client/core/gateways/i_package_tracer.hpp>
 
 #include "cloudlet-client/core/domain/error/core_error.hpp"
-#include "cloudlet-client/core/gateways/i_requests_queue_gateway.hpp"
+#include "cloudlet-client/core/gateways/i_packages_queue_gateway.hpp"
 
 class PackageTracer final : public IPackageTracer
 {
 public:
-    explicit PackageTracer(IRequestsQueueGateway& queue_gateway /* todo add hardcoded tracer-callbacks for new tcp packages */);
+    explicit PackageTracer(IPackagesQueueGateway& queue_gateway /* todo add hardcoded tracer-callbacks for new tcp packages */);
 
     PackageTracer(PackageTracer&) = delete;
     PackageTracer& operator=(PackageTracer&) = delete;
@@ -23,9 +23,9 @@ public:
     PackageTracer(PackageTracer&& other) noexcept;
     PackageTracer& operator=(PackageTracer&& other) noexcept;
 
-    std::expected<void, CoreError> trace(std::span<std::byte> bytes) override;
+    std::expected<void, CoreError> trace(Package& package) override;
 private:
-    IRequestsQueueGateway& queue_gateway_;
+    IPackagesQueueGateway& queue_gateway_;
 };
 
 

@@ -21,6 +21,11 @@ struct Send
     std::ifstream file_stream;
     std::uint64_t file_size;
 
+    bool operator==(const Send& other) const
+    {
+        return this->id == other.id;
+    }
+
     static Send create_package(PackageType package_type, std::uint32_t id, std::vector<std::byte> package_header)
     {
         return Send{

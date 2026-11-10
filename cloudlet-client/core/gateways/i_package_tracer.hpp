@@ -16,7 +16,7 @@ public:
 
     virtual ~IPackageTracer() = default;
 
-    virtual std::expected<void, CoreError> trace(std::span<std::byte> bytes) = 0;
+    virtual std::expected<void, CoreError> trace(Package& package) = 0;
 };
 
 #endif //CLOUDLET_I_PACKAGE_TRACER_HPP

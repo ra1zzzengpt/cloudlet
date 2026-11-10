@@ -13,11 +13,8 @@
 
 #include "cloudlet-protocol/parsers/protocol_parser.hpp"
 #include "cloudlet-protocol/utils/bytes_cast.hpp"
-#include "cloudlet-protocol/utils/recv_frame.hpp"
 #include <cloudlet-client/core/network/domain/connection.hpp>
 #include <sys/eventfd.h>
-
-#include "cloudlet-protocol/utils/send_frame.hpp"
 
 namespace
 {
@@ -27,11 +24,13 @@ namespace
 
 NetworkController::NetworkController(
     std::shared_ptr<Connection> connection,
-    IRequestsQueueGateway &requests_queue_gateway,
-    IPackageTracer& package_tracer) :
+    IPackagesQueueGateway &requests_queue_gateway,
+    IPackageTracer& package_tracer,
+    StorageController storage_controller) :
     connection_(connection),
     requestQueue_(requests_queue_gateway),
     packageTracer_(package_tracer),
+    storageController_(storage_controller),
     wake_fd_(eventfd(0,EFD_NONBLOCK | EFD_CLOEXEC))
 {}
 
@@ -45,7 +44,7 @@ NetworkController::~NetworkController()
     }
 }
 
-NetworkController::NetworkController(NetworkController&& other) noexcept : requestQueue_(other.requestQueue_), packageTracer_(other.packageTracer_)
+NetworkController::NetworkController(NetworkController&& other) noexcept : requestQueue_(other.requestQueue_), packageTracer_(other.packageTracer_), storageController_(other.storageController_)
 {
     connection_ = std::move(other.connection_);
     lastRequestID_ = other.lastRequestID_;
@@ -76,17 +75,11 @@ std::expected<void, CoreError> NetworkController::login(std::string login, std::
 
     std::uint32_t id = requestQueue_.get_next_request_id();
 
-    Package package = Package::create(Login, id, stringToBytes(payload));
+    Send send = Send::create_package(Login,id,stringToBytes(payload));
 
-    auto encoded = encode_package(package);
-
-    if (!encoded.has_value())
-    {
-        return std::unexpected{CoreError{.type = JsonParseError, .message = encoded.error().message}};
-    }
-
-    requestQueue_.add_request_queue(id,encoded.value());
+    requestQueue_.add_request_queue(std::move(send));
     requestQueue_.add_response_queue(id,callback);
+    wake_up();
 
     // if (auto recv = recvFrame(ssl_); !recv.has_value())
     // {
@@ -95,7 +88,6 @@ std::expected<void, CoreError> NetworkController::login(std::string login, std::
     //
     //     }
     // }
-    wake_up();
 
     return {};
 }
@@ -107,18 +99,10 @@ std::expected<void, CoreError> NetworkController::registration(std::string login
     json["password"] = password;
     std::string payload = json.dump();
     std::uint32_t id = requestQueue_.get_next_request_id();
-    Package package = Package::create(Register, id, stringToBytes(payload));
+    Send send = Send::create_package(Register,id,stringToBytes(payload));
 
-    auto encoded = encode_package(package);
-
-    if (!encoded.has_value())
-    {
-        return std::unexpected{CoreError{.type = JsonParseError, .message = encoded.error().message}};
-    }
-
-    requestQueue_.add_request_queue(id,encoded.value());
+    requestQueue_.add_request_queue(std::move(send));
     requestQueue_.add_response_queue(id,callback);
-
     wake_up();
 
     return {};
@@ -141,56 +125,62 @@ void NetworkController::start_handle_connection()
     {
         [this](std::stop_token stop_token)
         {
-            while (!stop_token.stop_requested())
+            try
             {
-                std::int32_t count = poll(pfd_.data(),pfd_.size(),-1);
-                if (count < 0)
+                while (!stop_token.stop_requested())
                 {
-                    if (errno == EINTR)
+                    std::int32_t count = poll(pfd_.data(),pfd_.size(),-1);
+                    if (count < 0)
                     {
-                        continue;
-                    }
-                    break;
-                }
-
-                if (pfd_[TCP_SOCKET].revents & POLLIN)
-                {
-                    if (auto received = connection_->recv(packageTracer_); !received.has_value())
-                    {
-                        if (received.error().type == ConnectionClosed)
+                        if (errno == EINTR)
                         {
-                            throw CoreError{received.error()};
+                            continue;
                         }
-                        // todo check another errors
+                        break;
                     }
-                }
 
-                if (pfd_[WAIT_SOCKET].revents & POLLIN)
-                {
-                    std::uint64_t counter;
-                    if (read(wake_fd_,&counter,sizeof(counter)) == sizeof(counter))
+                    if (pfd_[TCP_SOCKET].revents & POLLIN)
                     {
-                        std::unordered_map<std::uint32_t,std::vector<std::byte>> requests = requestQueue_.get_requests();
-                        for (auto request : requests)
+                        if (auto received = connection_->recv(packageTracer_,storageController_); !received.has_value())
                         {
-                            if (auto sent = connection_->send(request.second); !sent.has_value())
+                            if (received.error().type == CONNECTION_CLOSED)
                             {
-                                requestQueue_.remove_request_queue(request.first);
-                                if (sent.error().type == ConnectionClosed)
-                                {
-                                    throw CoreError{sent.error()};
-                                }
-                                continue;
-                                // todo check another errors
+                                throw CoreError{received.error()};
                             }
-                            requestQueue_.remove_request_queue(request.first);
+                            // todo check another errors
                         }
-                        for (auto request : requests)
+                    }
+
+                    if (pfd_[WAIT_SOCKET].revents & POLLIN)
+                    {
+                        std::uint64_t counter;
+                        if (read(wake_fd_,&counter,sizeof(counter)) == sizeof(counter))
                         {
-                            requestQueue_.remove_request_queue(request.first);
+                            std::vector<Send>& requests = requestQueue_.get_requests();
+                            for (auto& request : requests)
+                            {
+                                if (auto sent = connection_->send(requestQueue_); !sent.has_value())
+                                {
+                                    requestQueue_.remove_request_queue(request.id);
+                                    if (sent.error().type == CONNECTION_CLOSED)
+                                    {
+                                        throw CoreError{sent.error()};
+                                    }
+                                    continue;
+                                    // todo check another errors
+                                }
+                                requestQueue_.remove_request_queue(request.id);
+                            }
+                            for (auto& request : requests)
+                            {
+                                requestQueue_.remove_request_queue(request.id);
+                            }
                         }
                     }
                 }
+            } catch (CoreError& e)
+            {
+                std::cerr << e.message << std::endl;
             }
         }
     };

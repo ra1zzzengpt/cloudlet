@@ -15,17 +15,24 @@
 #include "socket.hpp"
 #include "cloudlet-client/core/domain/error/core_error.hpp"
 #include "cloudlet-client/core/gateways/i_connection_gateway.hpp"
+#include "cloudlet-client/core/gateways/i_local_storage_gateway.hpp"
 #include "cloudlet-client/core/gateways/i_package_tracer.hpp"
-#include "cloudlet-client/core/gateways/i_requests_queue_gateway.hpp"
-
-enum class ConnectionState
-{
-    Length,
-    Payload,
-    Ready
-};
+#include "cloudlet-client/core/gateways/i_packages_queue_gateway.hpp"
+#include "cloudlet-client/core/infrastructure/storage_controller.hpp"
 
 enum class SendConnectionState
+{
+    TotalLength,
+    TotalHeader,
+    PackagePayload,
+    ProcessPackage,
+    FileHeaderLength,
+    FileHeader,
+    FilePayload,
+    FileProcessPackage,
+};
+
+enum class RecvConnectionState
 {
     TotalLength,
     TotalHeader,
@@ -52,17 +59,18 @@ public:
 
     std::expected<void,CoreError> connect(std::string& path_to_CA_file, std::string& ip_address, std::uint16_t host) override;
 
-    std::expected<void,CoreError> send(IRequestsQueueGateway& requests_queue) override;
+    std::expected<void,CoreError> send(IPackagesQueueGateway& requests_queue) override;
 
-    std::expected<void,CoreError> recv(IPackageTracer& package_tracer) override;
+    std::expected<void,CoreError> recv(IPackageTracer& package_tracer, StorageController& storage_gateway) override;
 
     const Socket& get_socket() const;
 
 private:
+    void reset_recv_state();
 
-    ConnectionState state_{ConnectionState::Length};
+    void reset_send_state();
 
-    std::array<std::byte,8192> base_receive_buffer_;
+    std::array<std::byte,8192> base_recv_buffer_;
 
     std::uint64_t length_;
     std::array<std::byte,8> length_buffer_{};
@@ -71,6 +79,38 @@ private:
     std::vector<std::byte> payload_buffer_{};
     std::uint64_t payload_received_{0};
 
+    // recv
+    RecvConnectionState recv_connection_state_;
+    PackageType recv_package_type_;
+
+    std::uint32_t header_received_bytes_;
+
+    std::uint32_t recv_id_;
+    std::array<std::byte,4> recv_id_buffer_;
+    std::uint32_t recv_id_bytes_;
+
+    std::uint32_t total_length_received_;
+    std::array<std::byte,8> total_length_buffer_;
+    std::uint64_t total_length_recv_;
+
+    std::uint32_t file_header_length_bytes_;
+    std::array<std::byte,8> file_header_length_buffer_;
+    std::uint64_t file_header_length_;
+
+    std::uint64_t received_file_header_bytes_;
+    std::vector<std::byte> file_header_buffer_;
+
+    std::uint64_t received_file_bytes_;
+
+    std::uint64_t recv_file_payload_size_;
+
+    std::uint64_t recv_payload_bytes_;
+    std::vector<std::byte> recv_payload_buffer_;
+
+    std::ofstream ofs_;
+    std::string recv_file_path_;
+
+    // send
     SendConnectionState send_connection_state_;
     bool send_initialized_{false};
     PackageType send_package_type_;

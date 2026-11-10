@@ -12,8 +12,6 @@ public:
     ILocalStorageGateway() = default;
 
     virtual ~ILocalStorageGateway() = default;
-
-    virtual std::expected<>
 };
 
 #endif //CLOUDLET_I_LOCAL_STORAGE_GATEWAY_HPP

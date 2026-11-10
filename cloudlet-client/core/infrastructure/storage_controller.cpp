@@ -76,14 +76,14 @@ std::expected<void, CoreError> StorageController::save_config(Config &config)
         std::filesystem::create_directories(std::filesystem::path(path_to_config_).parent_path(),ec);
         if (ec)
         {
-            return std::unexpected{CoreError{.type = CantCreateDirectories, .message = "can't create directories for configuration file."}};
+            return std::unexpected{CoreError{.type = CANT_CREATE_DIRECTORIES, .message = "can't create directories for configuration file."}};
         }
     }
 
     std::ofstream ofs(path_to_config_);
     if (!ofs.is_open())
     {
-        return std::unexpected{CoreError{.type = CantOpenFile, .message = "can't open config."}};
+        return std::unexpected{CoreError{.type = CANT_OPEN_FILE, .message = "can't open config."}};
     }
     try
     {

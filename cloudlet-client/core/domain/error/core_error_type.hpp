@@ -7,22 +7,25 @@
 
 enum CoreErrorType
 {
-    CantOpenFile,
-    FileStreamFailed,
-    SocketFailed,
-    PtonError,
-    TCPConnectionFailed,
-    SSLCtxCreateFailed,
-    LoadCAFileFailed,
-    VerifyCAFileFailed,
-    SSLHandshakeFailed,
-    JsonParseError,
-    CantCreateDirectories,
+    CANT_OPEN_FILE,
+    FILE_STREAM_FAILED,
+    SOCKET_FAILED,
+    PTON_FAILED,
+    TCP_CONNECTION_FAILED,
+    SSL_CTX_CREATE_FAILED,
+    LOAD_CA_FILE_FAILED,
+    VERIFY_CA_FILE_FAILED,
+    SSL_HANDSHAKE_FAILED,
+    JSON_PARSE_ERROR,
+    CANT_CREATE_DIRECTORIES,
 
-    SentError,
-    RecvError,
-    ConnectionClosed,
-    ParsePackageError,
+    SEND_ERROR,
+    RECV_ERROR,
+    CONNECTION_CLOSED,
+    PARSE_PACKAGE_ERROR,
+    UNEXPECTED_LENGTH,
+    UNABLE_PACKAGE,
+    WOULD_STOP_POLLOUT,
 };
 
 #endif //CLOUDLET_CORE_ERROR_TYPE_HPP
