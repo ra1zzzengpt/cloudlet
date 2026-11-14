@@ -34,3 +34,9 @@ target_include_directories(cloudlet-protocol
         PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR}
 )
+
+include(CTest)
+
+if(BUILD_TESTING)
+    add_subdirectory(tests)
+endif()
