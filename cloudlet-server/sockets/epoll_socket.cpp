@@ -36,7 +36,7 @@ std::expected<std::int32_t, Error> EpollSocket::mod(std::int32_t fd, std::int32_
     epoll_event event{};
     event.data.fd = fd;
     event.events = events;
-    return mod(fd, events);
+    return mod(fd, event);
 }
 
 std::expected<std::int32_t,Error> EpollSocket::add(const std::int32_t fd, epoll_event event)

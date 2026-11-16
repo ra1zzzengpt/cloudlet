@@ -11,12 +11,15 @@
 #include <fstream>
 
 #include "../error/error.hpp"
+#include <cloudlet-server/storage/domain/config.hpp>
 
 
 class Storage final
 {
 public:
-    explicit Storage(std::string path);
+    Storage() = default;
+
+    void set_path(std::string path);
 
     std::expected<void,Error> create_account_directory(std::uint32_t account_id);
 
@@ -39,6 +42,10 @@ public:
         }
         return filestream;
     }
+
+    std::expected<Config,Error> load_config();
+
+    std::expected<void,Error> save_config(Config& config);
 private:
     std::filesystem::path root_path_;
 };

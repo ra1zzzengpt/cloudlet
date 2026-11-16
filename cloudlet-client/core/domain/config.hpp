@@ -55,7 +55,7 @@ inline void from_json(const nlohmann::json& json, Config& config)
         }
     } catch (const nlohmann::json::exception& e)
     {
-        throw CoreError{.type = JsonParseError, .message = e.what()};
+        throw CoreError{.type = JSON_PARSE_ERROR, .message = e.what()};
     }
 }
 

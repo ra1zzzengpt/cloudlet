@@ -1,9 +1,6 @@
-cloudlet-telegram-bot/token.hpp
 cmake-build-debug/
 .idea/
 build/
 cloudlet-certificates/
-cloudlet-server/SERVER_SECRETS.hpp
-cloudlet-client/qt-client/CLIENT_SECRETS.hpp
 cloudlet-client/qt-client/assets/logs
 cloudlet-client/qt-client/assets/config

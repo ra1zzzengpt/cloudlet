@@ -19,10 +19,8 @@ add_executable(cloudlet-server main.cpp
         error/error.cpp
         error/error.hpp
         error/type.hpp
-        SERVER_SECRETS.hpp
         sockets/epoll_socket.cpp
         sockets/epoll_socket.hpp
-        SERVER_SECRETS.hpp
         handlers/accept.cpp
         handlers/accept.hpp
         connection/connection.cpp
@@ -40,6 +38,7 @@ add_executable(cloudlet-server main.cpp
         queue/domain/send_type.hpp
         storage/storage.cpp
         storage/storage.hpp
+        storage/domain/config.hpp
 )
 
 target_compile_features(cloudlet-server PRIVATE cxx_std_23)

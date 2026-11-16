@@ -33,6 +33,7 @@ enum ErrType
     CANT_CREATE_DIRECTORIES,
     CANT_OPEN_FILE,
     CONNECTION_CLOSED,
+    PARSE_ERROR,
 };
 
 inline std::string ErrType_to_string(const ErrType& type)

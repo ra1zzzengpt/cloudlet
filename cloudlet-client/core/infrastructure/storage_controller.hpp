@@ -24,6 +24,26 @@ public:
 
     std::expected<void,CoreError> save_config(Config& config) override;
 
+    template <typename T> std::expected<T,CoreError> create_and_open(std::string path)
+    {
+        std::filesystem::path new_file_path = path;
+        if (!std::filesystem::exists(new_file_path.parent_path()))
+        {
+            std::error_code ec;
+            std::filesystem::create_directories(new_file_path.parent_path(),ec);
+            if (ec)
+            {
+                return std::unexpected{CoreError{.type = CANT_CREATE_DIRECTORIES, .message = ec.message()}};
+            }
+        }
+        T filestream{new_file_path};
+        if (!filestream.is_open())
+        {
+            return std::unexpected{CoreError{.type = CANT_OPEN_FILE, .message = "cant open file with path: " + std::string(path)}};
+        }
+        return filestream;
+    }
+
     Config& get_config() override;
 
     bool config_has_defaults() override;

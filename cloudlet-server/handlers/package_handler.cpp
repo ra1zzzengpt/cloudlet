@@ -53,7 +53,7 @@ std::expected<void, Error> package_handler(Package& package, Connection& connect
                         std::vector<std::byte> payload_bytes = stringToBytes(payload);
                         Send send = Send::create_package(Err,package.id,payload_bytes);
                         send_queue.add(connection.get_connection_id(),std::move(send));
-                        if (auto added = epoll_socket.mod(connection.get_socket().get_fd(), EPOLLIN & EPOLLOUT); !added.has_value())
+                        if (auto added = epoll_socket.mod(connection.get_socket().get_fd(), EPOLLIN | EPOLLOUT); !added.has_value())
                         {
                             return std::unexpected{added.error()};
                         }
@@ -70,7 +70,7 @@ std::expected<void, Error> package_handler(Package& package, Connection& connect
                         std::vector<std::byte> payload_bytes = stringToBytes(payload);
                         Send send = Send::create_package(Login,package.id,payload_bytes);
                         send_queue.add(connection.get_connection_id(),std::move(send));
-                        if (auto added = epoll_socket.mod(connection.get_socket().get_fd(), EPOLLIN & EPOLLOUT); !added.has_value())
+                        if (auto added = epoll_socket.mod(connection.get_socket().get_fd(), EPOLLIN | EPOLLOUT); !added.has_value())
                         {
                             return std::unexpected{added.error()};
                         }
@@ -82,7 +82,7 @@ std::expected<void, Error> package_handler(Package& package, Connection& connect
                     std::vector<std::byte> payload_bytes = stringToBytes(payload);
                     Send send = Send::create_package(Err,package.id,payload_bytes);
                     send_queue.add(connection.get_connection_id(),std::move(send));
-                    if (auto added = epoll_socket.mod(connection.get_socket().get_fd(), EPOLLIN & EPOLLOUT); !added.has_value())
+                    if (auto added = epoll_socket.mod(connection.get_socket().get_fd(), EPOLLIN | EPOLLOUT); !added.has_value())
                     {
                         return std::unexpected{added.error()};
                     }
@@ -111,7 +111,7 @@ std::expected<void, Error> package_handler(Package& package, Connection& connect
                     std::vector<std::byte> payload_bytes = stringToBytes(payload);
                     Send send = Send::create_package(Err,package.id,payload_bytes);
                     send_queue.add(connection.get_connection_id(),std::move(send));
-                    if (auto added_to_epoll = epoll_socket.mod(connection.get_socket().get_fd(), EPOLLIN & EPOLLOUT); !added_to_epoll.has_value())
+                    if (auto added_to_epoll = epoll_socket.mod(connection.get_socket().get_fd(), EPOLLIN | EPOLLOUT); !added_to_epoll.has_value())
                     {
                         return std::unexpected{added_to_epoll.error()};
                     }
@@ -126,7 +126,7 @@ std::expected<void, Error> package_handler(Package& package, Connection& connect
                     std::vector<std::byte> payload_bytes = stringToBytes(payload);
                     Send send = Send::create_package(Register,package.id,payload_bytes);
                     send_queue.add(connection.get_connection_id(),std::move(send));
-                    if (auto added_to_epoll = epoll_socket.mod(connection.get_socket().get_fd(), EPOLLIN & EPOLLOUT); !added_to_epoll.has_value())
+                    if (auto added_to_epoll = epoll_socket.mod(connection.get_socket().get_fd(), EPOLLIN | EPOLLOUT); !added_to_epoll.has_value())
                     {
                         return std::unexpected{added_to_epoll.error()};
                     }
@@ -142,7 +142,7 @@ std::expected<void, Error> package_handler(Package& package, Connection& connect
                 std::vector<std::byte> payload_bytes = stringToBytes(payload);
                 Send send = Send::create_package(Err,package.id,payload_bytes);
                 send_queue.add(connection.get_connection_id(),std::move(send));
-                if (auto added_to_epoll = epoll_socket.mod(connection.get_socket().get_fd(), EPOLLIN & EPOLLOUT); !added_to_epoll.has_value())
+                if (auto added_to_epoll = epoll_socket.mod(connection.get_socket().get_fd(), EPOLLIN | EPOLLOUT); !added_to_epoll.has_value())
                 {
                     return std::unexpected{added_to_epoll.error()};
                 }
@@ -158,7 +158,7 @@ std::expected<void, Error> package_handler(Package& package, Connection& connect
             std::vector<std::byte> payload_bytes;
             Send send = Send::create_package(Pong,package.id,payload_bytes);
             send_queue.add(connection.get_connection_id(),std::move(send));
-            if (auto added_to_epoll = epoll_socket.mod(connection.get_socket().get_fd(), EPOLLIN & EPOLLOUT); !added_to_epoll.has_value())
+            if (auto added_to_epoll = epoll_socket.mod(connection.get_socket().get_fd(), EPOLLIN | EPOLLOUT); !added_to_epoll.has_value())
             {
                 return std::unexpected{added_to_epoll.error()};
             }
@@ -177,7 +177,7 @@ std::expected<void, Error> package_handler(Package& package, Connection& connect
             std::vector<std::byte> payload_bytes = stringToBytes(payload);
             Send send = Send::create_package(Err,package.id,payload_bytes);
             send_queue.add(connection.get_connection_id(),std::move(send));
-            if (auto added_to_epoll = epoll_socket.mod(connection.get_socket().get_fd(), EPOLLIN & EPOLLOUT); !added_to_epoll.has_value())
+            if (auto added_to_epoll = epoll_socket.mod(connection.get_socket().get_fd(), EPOLLIN | EPOLLOUT); !added_to_epoll.has_value())
             {
                 return std::unexpected{added_to_epoll.error()};
             }

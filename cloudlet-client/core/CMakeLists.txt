@@ -30,9 +30,9 @@ add_library(cloudlet-client-core
         usecases/register.hpp
         usecases/login.cpp
         usecases/login.hpp
-        gateways/i_requests_queue_gateway.hpp
-        infrastructure/request_queue.cpp
-        infrastructure/request_queue.hpp
+        gateways/i_packages_queue_gateway.hpp
+        infrastructure/packages_queue.cpp
+        infrastructure/packages_queue.hpp
         network/domain/connection.cpp
         network/domain/connection.hpp
         gateways/i_connection_gateway.hpp
@@ -40,6 +40,7 @@ add_library(cloudlet-client-core
         gateways/i_package_tracer.hpp
         infrastructure/package_tracer.cpp
         infrastructure/package_tracer.hpp
+        network/domain/send.hpp
 )
 
 target_link_libraries(cloudlet-client-core

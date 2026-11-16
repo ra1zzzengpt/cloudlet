@@ -3,11 +3,10 @@
 #include <QMessageBox>
 #include <ui/widgets/main_window.hpp>
 
-#include "CLIENT_SECRETS.hpp"
 #include "cloudlet-client/core/infrastructure/logs_controller.hpp"
 #include "cloudlet-client/core/infrastructure/network_controller.hpp"
+#include "cloudlet-client/core/infrastructure/packages_queue.hpp"
 #include "cloudlet-client/core/infrastructure/package_tracer.hpp"
-#include "cloudlet-client/core/infrastructure/request_queue.hpp"
 #include "cloudlet-client/core/infrastructure/storage_controller.hpp"
 #include "cloudlet-client/core/usecases/confirm_config.hpp"
 #include "cloudlet-client/core/usecases/login.hpp"
@@ -45,16 +44,16 @@ int main(int argc, char** args)
 {
     QApplication application(argc,args);
 
-    LogsController logs_controller{DEFAULT_LOGS_PATH};
+    LogsController logs_controller{"assets/logs/logs.log"};
 
-    RequestQueue request_queue;
+    PackagesQueue request_queue;
     PackageTracer package_tracer{request_queue};
 
     std::shared_ptr<Connection> client_connection = std::make_shared<Connection>();
 
-    NetworkController network_controller{client_connection,request_queue,package_tracer};
+    StorageController storage_controller{"assets/config/config.json"};
 
-    StorageController storage_controller{DEFAULT_CONFIG_PATH};
+    NetworkController network_controller{client_connection,request_queue,package_tracer,storage_controller};
 
     ConfirmConfig confirm_config{storage_controller,logs_controller,client_connection,network_controller};
     LoginUC login{network_controller};
