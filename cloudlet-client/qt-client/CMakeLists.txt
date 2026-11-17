@@ -19,7 +19,7 @@ add_executable(cloudlet-qt-client main.cpp
         ui/widgets/main_widget.hpp
         error/error.hpp
         error/error_type.hpp
-        CLIENT_SECRETS.hpp)
+)
 
 target_compile_features(cloudlet-qt-client PRIVATE cxx_std_23)
 

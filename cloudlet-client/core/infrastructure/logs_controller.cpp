@@ -1,8 +1,21 @@
 #include "logs_controller.hpp"
 
+#include <filesystem>
+
 LogsController::LogsController(std::string path)
 {
-    log_file_stream_ = std::ofstream(path);
+    std::filesystem::path fpath(path);
+    log_file_stream_ = std::ofstream(fpath);
+
+    if (!std::filesystem::exists(fpath))
+    {
+        std::error_code ec;
+        std::filesystem::create_directories(fpath.parent_path(),ec);
+        if (ec)
+        {
+            throw CoreError{.type = CANT_CREATE_DIRECTORIES, .message = "can't create directories for logs"};
+        }
+    }
 
     if (!log_file_stream_.is_open())
     {

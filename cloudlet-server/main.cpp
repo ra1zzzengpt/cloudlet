@@ -1,7 +1,6 @@
 #include <iostream>
 #include <sockets/socket.hpp>
 #include <sockets/listening_socket/listening_socket.hpp>
-#include <SERVER_SECRETS.hpp>
 #include <thread>
 #include <unistd.h>
 #include <csignal>
@@ -30,25 +29,88 @@ namespace
             std::this_thread::sleep_for(std::chrono::seconds(30));
         }
     }
+    Config fillConfig()
+    {
+        Config config;
+
+        auto readLine = [](const std::string& prompt)
+        {
+            std::cout << prompt;
+            std::cout.flush();
+            std::string line;
+            std::getline(std::cin, line);
+            return line;
+        };
+        auto ask_while_not = [readLine](const std::string& prompt)
+        {
+            while (true)
+            {
+                try
+                {
+                    return std::stoull(readLine(prompt));
+                } catch (std::exception& e)
+                {
+                    std::cerr << e.what() << '\n';
+                    std::cerr.flush();
+                }
+            }
+        };
+
+        config.ip_address  = readLine("Enter ip address: ");
+        config.port        = static_cast<std::uint16_t>(ask_while_not("Enter port: "));
+        config.backlog     = static_cast<std::uint32_t>(ask_while_not("Enter backlog: "));
+
+        config.path_to_cert_key    = readLine("Enter path to cert key: ");
+        config.path_to_private_key = readLine("Enter path to private key: ");
+
+        config.database_username = readLine("Enter database username: ");
+        config.database_name     = readLine("Enter database name: ");
+        config.database_password = readLine("Enter database password: ");
+        config.database_host     = readLine("Enter database host: ");
+        config.database_port     = readLine("Enter database port: ");
+
+        config.max_reconnection_attempts = static_cast<std::uint32_t>(ask_while_not("Enter max reconnection attempts: "));
+        config.max_events                = static_cast<std::uint32_t>(ask_while_not("Enter max events: "));
+        config.default_storage_path      = readLine("Enter default storage path: ");
+
+        return config;
+    }
 }
 
 int main ()
 {
-    // todo also take /proc/meminfo 
+    Storage storage;
+    auto config = storage.load_config();
+    if (!config.has_value())
+    {
+        if (config.error().type != PARSE_ERROR && config.error().type != FILE_NOT_FOUND)
+        {
+            std::cerr << config.error().to_string() << std::endl;
+            return EXIT_FAILURE;
+        }
+        config = std::expected<Config,Error>{fillConfig()};
+        if (auto res = storage.save_config(config.value()); !res.has_value())
+        {
+            std::cerr << res.error().to_string() << std::endl;
+            return EXIT_FAILURE;
+        }
+    }
+
+    // todo also take /proc/meminfo
     std::cout << "                  ⢀⣀⣀⣀⣀⣀                  CLOUDLET@let-your-cloud \n";
     std::cout << "               ⡠⠔⠉⠁     ⠉⠑⢄ ⢀⣀⣤⣤⣤⣤⣄⣀\n";
-    std::cout << "             ⢀⠎            ⠑⡄⠉⠉⠉⠉⠳⣌⠉⣷     IP ADDRESS: " SERVER_IP_ADDRESS "\n";
-    std::cout << "       ⢀⠔⠊⠉⠉⠉⠁              ⢱   ⢀⡴⠋⢠⡟     PORT: " + std::to_string(SERVER_PORT) + "\n";
-    std::cout << "      ⡰⠁                    ⠘⣤⣤⡴⠋⣀⡴⠋      BACKLOG: " + std::to_string(SERVER_BACKLOG) + "\n";
-    std::cout << "   ⡠⠔⠒⠁                  ⣀⢤⣲⡽⠛⢁⣤⡾⠝⢄       DATABASE: " CLOUDLET_DATABASE " (" CLOUDLET_DATABASE_HOST ":" CLOUDLET_DATABASE_PORT ") USER: " CLOUDLET_DATABASE_USER " PASSWORD: " + std::string(std::string(CLOUDLET_DATABASE_PASSWORD).length(),'*') + "\n";
-    std::cout << "  ⢰⠁                ⣀⡠⣤⣶⠿⠞⢋⣡⡴⡾⠟⠉   ⢱      CA PATH: " SERVER_PATH_TO_CERT " \n";
-    std::cout << "⢀⣆⠘⣄          ⣀⣀⣤⣴⣶⠿⠞⠛⢉⣠⡴⣶⠯⠓⠉       ⡇     KEY PATH: " SERVER_PATH_TO_PRIVATE_KEY "\n";
+    std::cout << "             ⢀⠎            ⠑⡄⠉⠉⠉⠉⠳⣌⠉⣷     IP ADDRESS: " + config.value().ip_address + "\n";
+    std::cout << "       ⢀⠔⠊⠉⠉⠉⠁              ⢱   ⢀⡴⠋⢠⡟     PORT: " + std::to_string(config.value().port) + "\n";
+    std::cout << "      ⡰⠁                    ⠘⣤⣤⡴⠋⣀⡴⠋      BACKLOG: " + std::to_string(config.value().backlog) + "\n";
+    std::cout << "   ⡠⠔⠒⠁                  ⣀⢤⣲⡽⠛⢁⣤⡾⠝⢄       DATABASE: " + config.value().database_name + " (" + config.value().database_host + ":" + config.value().database_port + ") USER: " + config.value().database_username + " PASSWORD: " + std::string(std::string(config.value().database_password).length(),'*') + "\n";
+    std::cout << "  ⢰⠁                ⣀⡠⣤⣶⠿⠞⢋⣡⡴⡾⠟⠉   ⢱      CA PATH: " + config.value().path_to_cert_key + " \n";
+    std::cout << "⢀⣆⠘⣄          ⣀⣀⣤⣴⣶⠿⠞⠛⢉⣠⡴⣶⠯⠓⠉       ⡇     KEY PATH: " + config.value().path_to_private_key + "\n";
     std::cout << "⠸⣏⠳⣤⣉⣒⣒⣒⣒⣶⣭⠿⠿⠞⠛⠉⢁⣀⣤⢶⡾⠯⠓⠉          ⡰⠁      \n";
     std::cout << " ⠙⢦⣄⣉⠉⠉⠉⠉⢉⣀⣀⣠⣤⣴⣶⡻⠯⠛⠉⠁           ⢀⡠⠔⠁\n";
     std::cout << "   ⠈⠉⠛⠛⠛⠛⠋⠉⠉⠁  ⠈⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠁\n";
 
     std::signal(SIGPIPE,SIG_IGN);
-    auto list = listening_socket(SERVER_IP_ADDRESS, SERVER_PORT,SERVER_BACKLOG);
+    auto list = listening_socket(config.value().ip_address, config.value().port, config.value().backlog);
 
     if (!list.has_value())
     {
@@ -59,7 +121,7 @@ int main ()
     Socket listening_socket{std::move(*list)};
 
     SSL_CTX* ctx;
-    if (auto res = create_ssl_context(SERVER_PATH_TO_CERT, SERVER_PATH_TO_PRIVATE_KEY); !res.has_value())
+    if (auto res = create_ssl_context(config.value().path_to_cert_key, config.value().path_to_private_key); !res.has_value())
     {
         std::cerr << res.error().to_string() << std::endl;
         return EXIT_FAILURE;
@@ -82,8 +144,7 @@ int main ()
     }
 
     ConnectionController connection_controller{};
-    Database database{CLOUDLET_DATABASE_HOST,CLOUDLET_DATABASE_PORT,CLOUDLET_DATABASE_USER,CLOUDLET_DATABASE,CLOUDLET_DATABASE_PASSWORD,MAX_RECONNECTION_ATTEMPTS};
-    Storage storage{CLOUDLET_DEFAULT_ROOT_PATH};
+    Database database{config.value().database_host,config.value().database_port,config.value().database_username,config.value().database_name, config.value().database_password,config.value().max_reconnection_attempts};
     SendQueue send_queue;
 
     std::jthread connection_checker_thread{connectChecking,std::ref(connection_controller),std::ref(send_queue)};

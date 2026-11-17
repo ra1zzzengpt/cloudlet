@@ -1,4 +1,3 @@
-#include "token.hpp"
 #include <iostream>
 #include <tgbot/tgbot.h>
 
@@ -18,7 +17,7 @@ void deleteAllMessages(TgBot::Bot& bot, std::int64_t chat_id)
 }
 
 int main() {
-    TgBot::Bot bot{TELEGRAM_BOT_TOKEN};
+    TgBot::Bot bot{""};
 
     bot.getEvents().onCommand("start", [&bot](const TgBot::Message::Ptr& message) {
         deleteAllMessages(bot, message->chat->id);

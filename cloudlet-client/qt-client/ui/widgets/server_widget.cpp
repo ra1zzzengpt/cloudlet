@@ -11,7 +11,6 @@
 #include <QRegularExpression>
 #include <QRegularExpressionValidator>
 #include <QFileDialog>
-#include <CLIENT_SECRETS.hpp>
 #include <QMessageBox>
 
 ServerWidget::ServerWidget(ConfirmConfig& confirm_config, QWidget *parent) : QWidget(parent)
@@ -60,7 +59,6 @@ ServerWidget::ServerWidget(ConfirmConfig& confirm_config, QWidget *parent) : QWi
     QLabel* ca_path_label = new QLabel("CA PATH:",this);
 
     QLineEdit* ca_path_line_edit = new QLineEdit(this);
-    ca_path_line_edit->setText(DEFAULT_CA_PATH);
 
     QPushButton* ca_path_file_dialog = new QPushButton("FILE",this);
 
