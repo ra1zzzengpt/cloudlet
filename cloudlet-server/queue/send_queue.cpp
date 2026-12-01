@@ -1,5 +1,19 @@
 #include "send_queue.hpp"
 
+SendQueue &SendQueue::operator=(SendQueue &&other) noexcept
+{
+    if (&other != this)
+    {
+        queue_ = std::move(other.queue_);
+    }
+    return *this;
+}
+
+SendQueue::SendQueue(SendQueue &&other) noexcept
+{
+    queue_ = std::move(other.queue_);
+}
+
 void SendQueue::add(std::uint32_t connection_id, Send&& new_send)
 {
     queue_[connection_id].push_back(std::move(new_send));
@@ -12,7 +26,10 @@ void SendQueue::remove(std::uint32_t connection_id)
 
 void SendQueue::remove(std::uint32_t connection_id, std::uint32_t index)
 {
-    // todo add check on length
+    if (queue_.size() - 1 < index)
+    {
+        return;
+    }
     queue_.at(connection_id).erase(queue_.at(connection_id).begin() + index);
 }
 

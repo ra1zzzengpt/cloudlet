@@ -41,7 +41,7 @@ void Connection::reset_recv_state()
     }
 
     recv_connection_state_ = RecvConnectionState::TotalLength;
-    recv_package_type_ = NonState;
+    recv_package_type_ = PackageType::NonState;
     header_received_bytes_ = 0;
     recv_id_ = 0;
     recv_id_buffer_.fill(std::byte{});
@@ -70,7 +70,7 @@ void Connection::reset_send_state()
 
     send_connection_state_ = SendConnectionState::TotalLength;
     send_initialized_ = false;
-    send_package_type_ = NonState;
+    send_package_type_ = PackageType::NonState;
     send_total_length_ = 0;
     send_total_length_buffer_.fill(std::byte{});
     sent_total_length_bytes_ = 0;
@@ -84,6 +84,7 @@ void Connection::reset_send_state()
     send_file_buffer_.fill(std::byte{});
     send_file_buffer_size_ = 0;
     sent_file_buffer_bytes_ = 0;
+    file_send_callback_ = nullptr;
 }
 
 std::expected<void,CoreError> Connection::connect(std::string &path_to_CA_file, std::string &ip_address, std::uint16_t host)
@@ -162,8 +163,9 @@ std::expected<void, CoreError> Connection::send(IPackagesQueueGateway& packages_
             send_package_type_ = next_send.package_type;
             send_header_buffer_ = next_send.package_header;
 
-            if (send_package_type_ == File)
+            if (send_package_type_ == PackageType::File)
             {
+                file_send_callback_ = std::move(next_send.file_callback);
                 ifs_ = std::move(next_send.file_stream);
                 const std::uint64_t file_header_size = next_send.header_size;
                 std::memcpy(send_file_header_length_buffer_.data(), asBytes(file_header_size).data(),send_file_header_length_buffer_.size());
@@ -237,7 +239,7 @@ std::expected<void, CoreError> Connection::send(IPackagesQueueGateway& packages_
                 sent_total_header_bytes_ += sent.value();
                 if (sent_total_header_bytes_ == send_id_buffer_.size() + 1)
                 {
-                    if (send_package_type_ != File)
+                    if (send_package_type_ != PackageType::File)
                     {
                         send_connection_state_ = SendConnectionState::PackagePayload;
                     } else
@@ -356,13 +358,17 @@ std::expected<void, CoreError> Connection::send(IPackagesQueueGateway& packages_
                 }
                 if (sent.error().type == ProtocolErrorType::WouldBlock)
                 {
-                    return {};
+                    return std::unexpected{CoreError{.type = WOULD_BLOCK, .message = "temp blocking"}};
                 }
                 return std::unexpected{CoreError{.type = SEND_ERROR, . message = sent.error().message}};
             } else
             {
                 sent_file_buffer_bytes_ += sent.value();
                 sent_file_payload_bytes_ += sent.value();
+                if (file_send_callback_ != nullptr)
+                {
+                    file_send_callback_(file_size,sent_file_payload_bytes_);
+                }
                 if (sent_file_buffer_bytes_ == send_file_buffer_size_)
                 {
                     send_file_buffer_size_ = 0;
@@ -444,7 +450,7 @@ std::expected<void, CoreError> Connection::recv(IPackageTracer& package_tracer, 
                 {
                     recv_package_type_ = static_cast<PackageType>(static_cast<std::uint8_t>(base_recv_buffer_[cursor]));
                     ++header_received_bytes_;
-                    if (recv_package_type_ != File)
+                    if (recv_package_type_ != PackageType::File)
                     {
                         recv_payload_buffer_.resize(total_length_recv_ - MINIMUM_PAYLOAD_SIZE);
                     }
@@ -456,7 +462,7 @@ std::expected<void, CoreError> Connection::recv(IPackageTracer& package_tracer, 
                 if (recv_id_bytes_ == recv_id_buffer_.size())
                 {
                     std::memcpy(&recv_id_,recv_id_buffer_.data(),sizeof(recv_id_));
-                    if (recv_package_type_ == File)
+                    if (recv_package_type_ == PackageType::File)
                     {
                         recv_connection_state_ = RecvConnectionState::FileHeaderLength;
                     } else if (recv_payload_buffer_.empty())

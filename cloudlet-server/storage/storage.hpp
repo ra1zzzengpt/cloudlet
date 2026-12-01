@@ -12,40 +12,29 @@
 
 #include "../error/error.hpp"
 #include <cloudlet-server/storage/domain/config.hpp>
+#include "i_storage_gateway.hpp"
 
 
-class Storage final
+class Storage final : public IStorageGateway
 {
 public:
     Storage() = default;
 
-    void set_path(std::string path);
+    Storage(Storage&) = delete;
+    Storage& operator=(Storage&) = delete;
 
-    std::expected<void,Error> create_account_directory(std::uint32_t account_id);
+    Storage(Storage&& other) noexcept;
+    Storage& operator=(Storage&& other) noexcept;
 
-    template <typename T> std::expected<T, Error> create_and_open(std::uint32_t account_id, std::string path)
-    {
-        std::filesystem::path new_file_path = root_path_ / std::to_string(account_id) / path;
-        if (!std::filesystem::exists(new_file_path.parent_path()))
-        {
-            std::error_code ec;
-            std::filesystem::create_directories(new_file_path.parent_path(),ec);
-            if (ec)
-            {
-                throw Error{.type = CANT_CREATE_DIRECTORIES, .message = ec.message()};
-            }
-        }
-        T filestream{new_file_path};
-        if (!filestream.is_open())
-        {
-            return std::unexpected{Error{.type = CANT_OPEN_FILE, .message = "cant open file with path: " + std::string(root_path_.c_str())}};
-        }
-        return filestream;
-    }
+    void set_path(std::string path) override;
 
-    std::expected<Config,Error> load_config();
+    std::expected<void,Error> create_account_directory(std::uint32_t account_id) override;
 
-    std::expected<void,Error> save_config(Config& config);
+    std::expected<std::ofstream, Error> create_and_open(std::uint32_t account_id, std::string path) override;
+
+    std::expected<Config,Error> load_config() override;
+
+    std::expected<void,Error> save_config(Config& config) override;
 private:
     std::filesystem::path root_path_;
 };

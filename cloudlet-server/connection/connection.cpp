@@ -30,7 +30,7 @@ Connection::Connection(Socket socket, SSL* ssl, std::string ip_address, std::uin
     send_connection_state_(SendConnectionState::TotalLength),
     send_initialized_(false),
     base_recv_buffer_{},
-    recv_package_type_(NonState),
+    recv_package_type_(PackageType::NonState),
     header_received_bytes_(0),
     recv_id_(0),
     recv_id_buffer_{},
@@ -49,7 +49,7 @@ Connection::Connection(Socket socket, SSL* ssl, std::string ip_address, std::uin
     recv_payload_buffer_{},
     ofs_{},
     recv_file_path_{},
-    send_package_type_(NonState),
+    send_package_type_(PackageType::NonState),
     send_total_length_(0),
     send_total_length_buffer_{},
     sent_total_length_bytes_(0),
@@ -68,7 +68,6 @@ Connection::Connection(Socket socket, SSL* ssl, std::string ip_address, std::uin
 
 Connection::~Connection()
 {
-    std::cout << connection_id_ << " Deleted\n";
     SSL_free(ssl_);
 }
 
@@ -179,7 +178,7 @@ void Connection::reset_recv_state()
     }
 
     recv_connection_state_ = RecvConnectionState::TotalLength;
-    recv_package_type_ = NonState;
+    recv_package_type_ = PackageType::NonState;
     header_received_bytes_ = 0;
     recv_id_ = 0;
     recv_id_buffer_.fill(std::byte{});
@@ -208,7 +207,7 @@ void Connection::reset_send_state()
 
     send_connection_state_ = SendConnectionState::TotalLength;
     send_initialized_ = false;
-    send_package_type_ = NonState;
+    send_package_type_ = PackageType::NonState;
     send_total_length_ = 0;
     send_total_length_buffer_.fill(std::byte{});
     sent_total_length_bytes_ = 0;
@@ -242,7 +241,7 @@ std::uint32_t Connection::get_connection_id()
 
 // Handling your connection
 // Starting from receiving length bytes to buffer (8 bytes)
-std::expected<void, Error> Connection::recv(ConnectionController& controller, Database& database, Storage& storage, SendQueue& send_queue, EpollSocket& epoll_socket)
+std::expected<void, Error> Connection::recv(IConnectionControllerGateway& controller, IDatabaseGateway& database, IStorageGateway& storage, ISendQueueGateway& send_queue, EpollSocket& epoll_socket)
 {
     if (const auto recv = recvPart(ssl_, base_recv_buffer_); !recv.has_value())
     {
@@ -297,12 +296,12 @@ std::expected<void, Error> Connection::recv(ConnectionController& controller, Da
                 {
                     recv_package_type_ = static_cast<PackageType>(static_cast<std::uint8_t>(base_recv_buffer_[cursor]));
                     ++header_received_bytes_;
-                    if (account_id_ == 0 && (recv_package_type_ != Login && recv_package_type_ != Register))
+                    if (account_id_ == 0 && (recv_package_type_ != PackageType::Login && recv_package_type_ != PackageType::Register))
                     {
                         controller.remove_connection(connection_id_);
                         return std::unexpected{Error{.type = UnablePackage, .message = "try to send unable package"}};
                     }
-                    if (recv_package_type_ != File)
+                    if (recv_package_type_ != PackageType::File)
                     {
                         recv_payload_buffer_.resize(total_length_recv_ - MINIMUM_PAYLOAD_SIZE);
                     }
@@ -314,7 +313,7 @@ std::expected<void, Error> Connection::recv(ConnectionController& controller, Da
                 if (recv_id_bytes_ == recv_id_buffer_.size())
                 {
                     std::memcpy(&recv_id_,recv_id_buffer_.data(),sizeof(recv_id_));
-                    if (recv_package_type_ == File)
+                    if (recv_package_type_ == PackageType::File)
                     {
                         recv_connection_state_ = RecvConnectionState::FileHeaderLength;
                     } else if (recv_payload_buffer_.empty())
@@ -361,7 +360,23 @@ std::expected<void, Error> Connection::recv(ConnectionController& controller, Da
                         controller.remove_connection(connection_id_);
                         return std::unexpected{Error{.type = UnablePackage, .message = "try to send unable package"}};
                     }
+                    // todo runtime check can user add file with this size or no (else kill connection)
                     recv_file_payload_size_ = total_length_recv_ - file_frame_overhead - file_header_length_;
+                    auto user = database.getById(account_id_);
+                    if (!user.has_value())
+                    {
+                        return std::unexpected{user.error()};
+                    }
+                    if (!user.value().has_value())
+                    {
+                        controller.remove_connection(connection_id_);
+                        return std::unexpected{Error{.type = UnablePackage, .message = "not logged on file send"}};
+                    }
+                    if ((*user)->size - (*user)->used_size < recv_file_payload_size_)
+                    {
+                        controller.remove_connection(connection_id_);
+                        return std::unexpected{Error{.type = UnablePackage, .message = "can't send file with this size"}};
+                    }
                     file_header_buffer_.resize(file_header_length_);
                     recv_connection_state_ = RecvConnectionState::FileHeader;
                 }
@@ -389,7 +404,7 @@ std::expected<void, Error> Connection::recv(ConnectionController& controller, Da
                         return std::unexpected{Error{.type = UnablePackage,
                             .message = "can't parse header of file package" + std::string(e.what())}};
                     }
-                    if (auto opened = storage.create_and_open<std::ofstream>(account_id_,recv_file_path_); !opened.has_value())
+                    if (auto opened = storage.create_and_open(account_id_,recv_file_path_); !opened.has_value())
                     {
                         // closing connection because next N bytes will wake up our epoll thread
                         controller.remove_connection(connection_id_);
@@ -425,18 +440,20 @@ std::expected<void, Error> Connection::recv(ConnectionController& controller, Da
             if (recv_connection_state_ == RecvConnectionState::ProcessPackage)
             {
                 Package package{.type = recv_package_type_, .id = recv_id_, .data = recv_payload_buffer_};
-                reset_recv_state();
-                if (auto handled = package_handler(package, *this, controller, database, send_queue, storage, epoll_socket); !handled.has_value())
+                if (auto handled = package_handler(package, *this, controller, database, send_queue, storage, epoll_socket, recv_file_payload_size_); !handled.has_value())
                 {
+                    reset_recv_state();
                     return std::unexpected{handled.error()};
                 }
+                reset_recv_state();
                 continue;
             }
             if (recv_connection_state_ == RecvConnectionState::FileProcessPackage)
             {
                 Package package = Package::create(recv_package_type_, recv_id_, file_header_buffer_);
+                const std::uintmax_t filesize = recv_file_payload_size_;
                 reset_recv_state();
-                if (auto handled = package_handler(package,*this,controller,database, send_queue,storage, epoll_socket); !handled.has_value())
+                if (auto handled = package_handler(package,*this,controller,database, send_queue,storage, epoll_socket, filesize); !handled.has_value())
                 {
                     return std::unexpected{handled.error()};
                 }
@@ -453,7 +470,7 @@ std::uint32_t Connection::get_account_id()
     return account_id_;
 }
 
-std::expected<void, Error> Connection::send(ConnectionController& controller, SendQueue& send_queue)
+std::expected<void, Error> Connection::send(IConnectionControllerGateway& controller, ISendQueueGateway& send_queue)
 {
     while (!send_queue.get(connection_id_).empty())
     {
@@ -466,7 +483,7 @@ std::expected<void, Error> Connection::send(ConnectionController& controller, Se
             send_package_type_ = next_send.package_type;
             send_header_buffer_ = next_send.package_header;
 
-            if (send_package_type_ == File)
+            if (send_package_type_ == PackageType::File)
             {
                 ifs_ = std::move(next_send.file_stream);
                 const std::uint64_t file_header_size = next_send.header_size;
@@ -547,7 +564,7 @@ std::expected<void, Error> Connection::send(ConnectionController& controller, Se
                 sent_total_header_bytes_ += sent.value();
                 if (sent_total_header_bytes_ == send_id_buffer_.size() + 1)
                 {
-                    if (send_package_type_ != File)
+                    if (send_package_type_ != PackageType::File)
                     {
                         send_connection_state_ = SendConnectionState::PackagePayload;
                     } else

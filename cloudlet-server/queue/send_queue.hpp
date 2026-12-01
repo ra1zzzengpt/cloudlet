@@ -3,9 +3,10 @@
 #include <cstdint>
 #include <unordered_map>
 
+#include "i_send_queue_gateway.hpp"
 #include "domain/send.hpp"
 
-class SendQueue final
+class SendQueue final : public ISendQueueGateway
 {
 public:
     SendQueue() = default;
@@ -13,16 +14,16 @@ public:
     SendQueue(SendQueue&) = delete;
     SendQueue& operator=(SendQueue&) = delete;
 
-    SendQueue(SendQueue&& other);
-    SendQueue& operator=(SendQueue&& other);
+    SendQueue(SendQueue&& other) noexcept;
+    SendQueue& operator=(SendQueue&& other) noexcept;
 
-    void add(std::uint32_t connection_id, Send&& new_send);
+    void add(std::uint32_t connection_id, Send&& new_send) override;
 
-    void remove(std::uint32_t connection_id);
+    void remove(std::uint32_t connection_id) override;
 
-    void remove(std::uint32_t connection_id, std::uint32_t index);
+    void remove(std::uint32_t connection_id, std::uint32_t index) override;
 
-    std::vector<Send>& get(std::uint32_t connection_id);
+    std::vector<Send>& get(std::uint32_t connection_id) override;
 
 private:
     // [CONNECTION ID]/[VECTOR<TO_SEND>]

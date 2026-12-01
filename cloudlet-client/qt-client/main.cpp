@@ -54,12 +54,14 @@ int main(int argc, char** args)
     StorageController storage_controller{"assets/config/config.json"};
 
     NetworkController network_controller{client_connection,request_queue,package_tracer,storage_controller};
+    request_queue.set_wake_up_callback([&network_controller] { network_controller.wake_up(); });
 
     ConfirmConfig confirm_config{storage_controller,logs_controller,client_connection,network_controller};
     LoginUC login{network_controller};
     RegisterUC register_uc{network_controller};
+    SendFileUC send_file_uc{request_queue};
 
-    MainWindow main_window(storage_controller,confirm_config,login,register_uc);
+    MainWindow main_window(storage_controller,send_file_uc,confirm_config,login,register_uc);
 
     if (auto loaded = storage_controller.load_config(); !loaded.has_value())
     {
@@ -96,7 +98,9 @@ int main(int argc, char** args)
                                 main_window.LoadByMain(
                                     parsed["login"].get<std::string>(),
                                     parsed["id"].get<std::uint32_t>(),
-                                    parsed["admin"].get<bool>()
+                                    parsed["admin"].get<bool>(),
+                                    parsed["size"].get<std::uintmax_t>(),
+                                    parsed["used_size"].get<std::uintmax_t>()
                                 );
                             }
                             catch (const nlohmann::json::exception& e)

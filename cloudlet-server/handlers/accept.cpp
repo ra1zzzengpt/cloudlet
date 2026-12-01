@@ -58,7 +58,7 @@ std::expected<void,Error> accept_connection(SSL_CTX* ctx, Socket& listening_sock
         return std::unexpected{res.error()};
     }
 
-    std::shared_ptr<Connection> establish_connection = std::make_shared<Connection>(std::move(client_socket),ssl,ip,port,ConnectionController::get_next_connection_id());
+    std::shared_ptr<Connection> establish_connection = std::make_shared<Connection>(std::move(client_socket),ssl,ip,port,connection_controller.get_next_connection_id());
 
     connection_controller.add_connection(establish_connection);
 

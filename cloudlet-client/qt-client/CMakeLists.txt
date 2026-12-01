@@ -19,6 +19,10 @@ add_executable(cloudlet-qt-client main.cpp
         ui/widgets/main_widget.hpp
         error/error.hpp
         error/error_type.hpp
+        ui/widgets/file_widget.cpp
+        ui/widgets/file_widget.hpp
+        ui/dialogs/file_dialog.cpp
+        ui/dialogs/file_dialog.hpp
 )
 
 target_compile_features(cloudlet-qt-client PRIVATE cxx_std_23)

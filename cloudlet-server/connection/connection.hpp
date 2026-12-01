@@ -17,6 +17,7 @@
 #include <vector>
 
 #include "cloudlet-protocol/package/package.hpp"
+#include "controller/i_connection_controller_gateway.hpp"
 #include "database/database.hpp"
 #include "error/error.hpp"
 #include "queue/send_queue.hpp"
@@ -71,9 +72,9 @@ public:
     [[nodiscard]] std::uint32_t get_account_id();
 
     // Handling current connection state
-    [[nodiscard]] std::expected<void,Error> recv(ConnectionController& controller, Database& database, Storage& storage, SendQueue& send_queue, EpollSocket& epoll_socket);
+    [[nodiscard]] std::expected<void,Error> recv(IConnectionControllerGateway& controller, IDatabaseGateway& database, IStorageGateway& storage, ISendQueueGateway& send_queue, EpollSocket& epoll_socket);
 
-    [[nodiscard]] std::expected<void,Error> send(ConnectionController& connection_controller, SendQueue& send_queue);
+    [[nodiscard]] std::expected<void,Error> send(IConnectionControllerGateway& connection_controller, ISendQueueGateway& send_queue);
 
     void set_account_id(std::uint32_t new_id);
 

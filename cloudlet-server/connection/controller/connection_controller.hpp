@@ -3,24 +3,26 @@
 #include <memory>
 #include <unordered_map>
 
-#include "connection/connection.hpp"
+#include "i_connection_controller_gateway.hpp"
 #include "connection/connection.hpp"
 
-class ConnectionController
+class ConnectionController : public IConnectionControllerGateway
 {
 public:
     ConnectionController() = default;
 
-    void add_connection(std::shared_ptr<Connection> connection);
+    void add_connection(std::shared_ptr<Connection> connection) override;
 
-    void remove_connection(std::uint32_t connection_id);
+    void remove_connection(std::uint32_t connection_id) override;
 
-    std::shared_ptr<Connection> get_connection(const std::uint32_t& id);
-    std::shared_ptr<Connection> get_connection_by_fd(const std::int32_t& fd);
+    std::shared_ptr<Connection> get_connection(const std::uint32_t& id) override;
 
-    static std::uint32_t get_next_connection_id();
+    std::shared_ptr<Connection> get_connection_by_fd(const std::int32_t& fd) override;
 
-    const std::unordered_map<std::uint32_t,std::shared_ptr<Connection>>& get_connections();
+    std::uint32_t get_next_connection_id() override;
+
+    const std::unordered_map<std::uint32_t,std::shared_ptr<Connection>>& get_connections() override;
+
 private:
     // [CONNECTION ID]/[SHARED PTR TO CONNECTION]
     std::unordered_map<std::uint32_t,std::shared_ptr<Connection>> connections_;

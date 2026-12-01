@@ -17,7 +17,7 @@ class EntryWidget : public QWidget
 public:
     explicit EntryWidget(IConfigurationGateway& configuration_gateway, LoginUC& login_uc, RegisterUC& register_uc, QWidget* parent);
 signals:
-    void login(std::uint32_t id, std::string login, /*std::uint32_t capacity,*/ bool admin);
+    void login(std::uint32_t id, std::string login, /*std::uint32_t capacity,*/ bool admin, std::uintmax_t size, std::uintmax_t used_size);
 private:
     LoginUC& login_uc_;
     RegisterUC& register_uc_;

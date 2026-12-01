@@ -75,11 +75,10 @@ std::expected<void, CoreError> NetworkController::login(std::string login, std::
 
     std::uint32_t id = requestQueue_.get_next_request_id();
 
-    Send send = Send::create_package(Login,id,stringToBytes(payload));
+    Send send = Send::create_package(PackageType::Login,id,stringToBytes(payload));
 
-    requestQueue_.add_request_queue(std::move(send));
     requestQueue_.add_response_queue(id,callback);
-    wake_up();
+    requestQueue_.add_request_queue(std::move(send));
 
     // if (auto recv = recvFrame(ssl_); !recv.has_value())
     // {
@@ -99,11 +98,10 @@ std::expected<void, CoreError> NetworkController::registration(std::string login
     json["password"] = password;
     std::string payload = json.dump();
     std::uint32_t id = requestQueue_.get_next_request_id();
-    Send send = Send::create_package(Register,id,stringToBytes(payload));
+    Send send = Send::create_package(PackageType::Register,id,stringToBytes(payload));
 
-    requestQueue_.add_request_queue(std::move(send));
     requestQueue_.add_response_queue(id,callback);
-    wake_up();
+    requestQueue_.add_request_queue(std::move(send));
 
     return {};
 }
@@ -129,6 +127,14 @@ void NetworkController::start_handle_connection()
             {
                 while (!stop_token.stop_requested())
                 {
+                    if (requestQueue_.get_requests().empty())
+                    {
+                        pfd_[TCP_SOCKET].events &= static_cast<short>(~POLLOUT);
+                    } else
+                    {
+                        pfd_[TCP_SOCKET].events |= POLLOUT;
+                    }
+
                     std::int32_t count = poll(pfd_.data(),pfd_.size(),-1);
                     if (count < 0)
                     {
@@ -147,7 +153,15 @@ void NetworkController::start_handle_connection()
                             {
                                 throw CoreError{received.error()};
                             }
-                            // todo check another errors
+                        }
+                    }
+
+                    if (pfd_[TCP_SOCKET].revents & POLLOUT)
+                    {
+                        if (auto sent = connection_->send(requestQueue_); !sent.has_value()
+                            && sent.error().type == CONNECTION_CLOSED)
+                        {
+                            throw CoreError{sent.error()};
                         }
                     }
 
@@ -156,24 +170,10 @@ void NetworkController::start_handle_connection()
                         std::uint64_t counter;
                         if (read(wake_fd_,&counter,sizeof(counter)) == sizeof(counter))
                         {
-                            std::vector<Send>& requests = requestQueue_.get_requests();
-                            for (auto& request : requests)
+                            if (auto sent = connection_->send(requestQueue_); !sent.has_value()
+                                && sent.error().type == CONNECTION_CLOSED)
                             {
-                                if (auto sent = connection_->send(requestQueue_); !sent.has_value())
-                                {
-                                    requestQueue_.remove_request_queue(request.id);
-                                    if (sent.error().type == CONNECTION_CLOSED)
-                                    {
-                                        throw CoreError{sent.error()};
-                                    }
-                                    continue;
-                                    // todo check another errors
-                                }
-                                requestQueue_.remove_request_queue(request.id);
-                            }
-                            for (auto& request : requests)
-                            {
-                                requestQueue_.remove_request_queue(request.id);
+                                throw CoreError{sent.error()};
                             }
                         }
                     }

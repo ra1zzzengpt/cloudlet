@@ -39,6 +39,11 @@ add_executable(cloudlet-server main.cpp
         storage/storage.cpp
         storage/storage.hpp
         storage/domain/config.hpp
+        database/i_database_gateway.hpp
+        connection/controller/i_connection_controller_gateway.hpp
+        queue/i_send_queue_gateway.hpp
+        storage/i_storage_gateway.hpp
+        database/file_info.hpp
 )
 
 target_compile_features(cloudlet-server PRIVATE cxx_std_23)

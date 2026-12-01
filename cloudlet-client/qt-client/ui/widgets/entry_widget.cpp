@@ -165,7 +165,9 @@ EntryWidget::EntryWidget(IConfigurationGateway& configuration_gateway, LoginUC& 
                         parsed["id"].get<std::uint32_t>(),
                         parsed["login"].get<std::string>(),
                          // parsed["capacity"].get<std::uint32_t>(),
-                        parsed["admin"].get<bool>()
+                        parsed["admin"].get<bool>(),
+                        parsed["size"].get<std::uintmax_t>(),
+                        parsed["used_size"].get<std::uintmax_t>()
                     );
                     if (remember_me_checkbox->isChecked())
                     {
@@ -222,7 +224,9 @@ EntryWidget::EntryWidget(IConfigurationGateway& configuration_gateway, LoginUC& 
                         parsed["id"].get<std::uint32_t>(),
                         parsed["login"].get<std::string>(),
                         // parsed["capacity"].get<std::uint32_t>(),
-                        parsed["admin"].get<bool>()
+                        parsed["admin"].get<bool>(),
+                        parsed["size"].get<std::uintmax_t>(),
+                        parsed["used_size"].get<std::uintmax_t>()
                     );
                 } catch (nlohmann::json::exception &e)
                 {

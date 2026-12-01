@@ -41,6 +41,8 @@ add_library(cloudlet-client-core
         infrastructure/package_tracer.cpp
         infrastructure/package_tracer.hpp
         network/domain/send.hpp
+        usecases/send_file.cpp
+        usecases/send_file.hpp
 )
 
 target_link_libraries(cloudlet-client-core

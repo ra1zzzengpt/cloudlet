@@ -3,6 +3,11 @@
 #include <iostream>
 #include <ostream>
 
+void PackagesQueue::set_wake_up_callback(std::function<void()> callback)
+{
+    wake_up_callback_ = std::move(callback);
+}
+
 PackagesQueue::PackagesQueue(PackagesQueue&& other) noexcept
 {
     request_queue_ = std::move(other.request_queue_);
@@ -22,6 +27,10 @@ PackagesQueue& PackagesQueue::operator=(PackagesQueue&& other) noexcept
 void PackagesQueue::add_request_queue(Send data)
 {
     request_queue_.push_back(std::move(data));
+    if (wake_up_callback_)
+    {
+        wake_up_callback_();
+    }
 }
 
 void PackagesQueue::remove_request_queue(std::uint32_t request_id)

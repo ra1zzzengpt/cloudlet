@@ -133,6 +133,7 @@ private:
     std::array<std::byte,8192> send_file_buffer_;
     std::size_t send_file_buffer_size_;
     std::size_t sent_file_buffer_bytes_;
+    std::function<void(std::uintmax_t,std::uintmax_t)> file_send_callback_{nullptr};
 
     SSL_CTX* ctx_{nullptr};
     SSL* ssl_{nullptr};

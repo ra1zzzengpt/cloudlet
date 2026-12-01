@@ -4,3 +4,4 @@ build/
 cloudlet-certificates/
 cloudlet-client/qt-client/assets/logs
 cloudlet-client/qt-client/assets/config
+downloads/

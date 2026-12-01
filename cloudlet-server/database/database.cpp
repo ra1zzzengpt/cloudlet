@@ -36,7 +36,7 @@ catch (const pqxx::failure& e)
     };
 }
 
-Database &Database::operator=(Database &&other)
+Database &Database::operator=(Database &&other) noexcept
 {
     if (this != &other)
     {
@@ -47,13 +47,13 @@ Database &Database::operator=(Database &&other)
     return *this;
 }
 
-Database::Database(Database &&other) :
+Database::Database(Database &&other) noexcept :
     database_connection_string_(other.database_connection_string_),
     connection_(std::move(other.connection_)),
     max_reconnect_attempts_count_(other.max_reconnect_attempts_count_)
 { }
 
-std::expected<std::pair<std::uint32_t,bool>, Error> Database::addUser(std::string login, std::string password)
+std::expected<User, Error> Database::addUser(std::string login, std::string password)
 {
     std::uint32_t reconnect_attempts = 0;
     while (reconnect_attempts != max_reconnect_attempts_count_)
@@ -62,10 +62,10 @@ std::expected<std::pair<std::uint32_t,bool>, Error> Database::addUser(std::strin
         {
             pqxx::work transaction(connection_);
             // language=SQL
-            pqxx::result result = transaction.exec("INSERT INTO users (login,password) VALUES ($1,$2) RETURNING id,admin",
+            pqxx::result result = transaction.exec("INSERT INTO users (login,password) VALUES ($1,$2) RETURNING id,admin,size",
                                                    pqxx::params(login, password));
             transaction.commit();
-            return std::pair{result.one_row()["id"].as<std::uint32_t>(),result.one_row()["admin"].as<bool>()};
+            return User{result.one_row()["id"].as<std::uint32_t>(),login,password,result.one_row()["admin"].as<bool>(),result.one_row()["size"].as<std::uintmax_t>()};
         } catch (pqxx::broken_connection& e)
         {
             if (reconnect_attempts != max_reconnect_attempts_count_)
@@ -92,7 +92,7 @@ std::expected<std::optional<User>, Error> Database::getByLogin(std::string login
     {
         pqxx::work transaction(connection_);
         // language=SQL
-        pqxx::result result = transaction.exec("SELECT id,password,admin FROM users WHERE login = $1", pqxx::params(login));
+        pqxx::result result = transaction.exec("SELECT id,password,admin,size,used_size FROM users WHERE login = $1", pqxx::params(login));
         transaction.commit();
 
         if (result.empty())
@@ -100,7 +100,7 @@ std::expected<std::optional<User>, Error> Database::getByLogin(std::string login
             return std::nullopt;
         }
 
-        return User{.id = result.one_row()["id"].as<std::uint32_t>(), .login = login, .password = result.one_row()["password"].as<std::string>(), .admin = result.one_row()["admin"].as<bool>()};
+        return User{.id = result.one_row()["id"].as<std::uint32_t>(), .login = login, .password = result.one_row()["password"].as<std::string>(), .admin = result.one_row()["admin"].as<bool>(), .size = result.one_row()["size"].as<std::uintmax_t>(), .used_size = result.one_row()["used_size"].as<std::uintmax_t>()};
     } catch (pqxx::broken_connection& e)
     {
         if (reconnect_attempts != max_reconnect_attempts_count_)
@@ -117,6 +117,71 @@ std::expected<std::optional<User>, Error> Database::getByLogin(std::string login
     }
     return std::unexpected{Error{.type = UnknownError, .message = "database unknown error"}};
 
+}
+
+std::expected<FileInfo, Error> Database::addFile(std::uint32_t user_id, std::uintmax_t size, std::string path)
+{
+    std::uint32_t reconnect_attempts = 0;
+    while (reconnect_attempts != max_reconnect_attempts_count_)
+        try
+        {
+            pqxx::work transaction(connection_);
+            // language=SQL
+            pqxx::result result = transaction.exec("INSERT INTO files (owner_id, size, path) VALUES ($1,$2,$3) RETURNING id,owner_id,size,path", pqxx::params(user_id,size,path));
+            // language=SQL
+            transaction.exec("UPDATE users SET used_size = used_size + $2 WHERE id = $1", pqxx::params(user_id,size));
+            transaction.commit();
+
+            return FileInfo{.id = result.one_row()["id"].as<std::uint32_t>(), .owner_id = result.one_row()["owner_id"].as<std::uint32_t>(), .size = result.one_row()["size"].as<std::uintmax_t>(), .path = result.one_row()["path"].as<std::string>()};
+        } catch (pqxx::broken_connection& e)
+        {
+            if (reconnect_attempts != max_reconnect_attempts_count_)
+            {
+                reconnect_attempts++;
+                unused(reconnect());
+            } else
+            {
+                return std::unexpected{Error{.type = DatabaseConnectionError, .message = e.what()}};
+            }
+        } catch (pqxx::failure &e)
+        {
+            return std::unexpected{Error{.type = DatabaseError, .message = e.what()}};
+        }
+    return std::unexpected{Error{.type = UnknownError, .message = "database unknown error"}};
+}
+
+std::expected<std::optional<User>, Error> Database::getById(std::uint32_t id)
+{
+    std::uint32_t reconnect_attempts = 0;
+    while (reconnect_attempts != max_reconnect_attempts_count_)
+        try
+        {
+            pqxx::work transaction(connection_);
+            // language=SQL
+            pqxx::result result = transaction.exec("SELECT id,login,password,admin,size,used_size FROM users WHERE id = $1", pqxx::params(id));
+            transaction.commit();
+
+            if (result.empty())
+            {
+                return std::nullopt;
+            }
+
+            return User{.id = id, .login = result.one_row()["login"].as<std::string>(), .password = result.one_row()["password"].as<std::string>(), .admin = result.one_row()["admin"].as<bool>(), .size = result.one_row()["size"].as<std::uintmax_t>(), .used_size = result.one_row()["used_size"].as<std::uintmax_t>()};
+        } catch (pqxx::broken_connection& e)
+        {
+            if (reconnect_attempts != max_reconnect_attempts_count_)
+            {
+                reconnect_attempts++;
+                unused(reconnect());
+            } else
+            {
+                return std::unexpected{Error{.type = DatabaseConnectionError, .message = e.what()}};
+            }
+        } catch (pqxx::failure &e)
+        {
+            return std::unexpected{Error{.type = DatabaseError, .message = e.what()}};
+        }
+    return std::unexpected{Error{.type = UnknownError, .message = "database unknown error"}};
 }
 
 std::expected<void, Error> Database::reconnect()

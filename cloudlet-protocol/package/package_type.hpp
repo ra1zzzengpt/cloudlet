@@ -5,7 +5,7 @@
 #ifndef CLOUDLET_PACKAGE_TYPE_HPP
 #define CLOUDLET_PACKAGE_TYPE_HPP
 
-enum PackageType : std::uint8_t
+enum class PackageType : std::uint8_t
 {
     NonState = 0,
     Ping = 1,
@@ -13,6 +13,7 @@ enum PackageType : std::uint8_t
     Login = 3,
     Register = 4,
     File = 5,
+    FileInfo = 6,
 
     Err = 255
 };

@@ -13,17 +13,21 @@
 
 namespace
 {
-    void connectChecking(const std::stop_token& stop_token, ConnectionController& connection_controller, SendQueue& send_queue)
+    void connectChecking(const std::stop_token& stop_token, IConnectionControllerGateway& connection_controller, ISendQueueGateway& send_queue, EpollSocket& epoll_socket)
     {
         while (!stop_token.stop_requested())
         {
-            for (const std::shared_ptr connection : connection_controller.get_connections() | std::views::values)
+            for (const std::shared_ptr<Connection> connection : connection_controller.get_connections() | std::views::values)
             {
                 if (std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now() - connection->get_last_activity()) > std::chrono::seconds(30))
                 {
-                    Package package{Ping,0};
-                    Send send = Send::create_package(Ping,0,{});
+                    Package package{PackageType::Ping,0};
+                    Send send = Send::create_package(PackageType::Ping,0,{});
                     send_queue.add(connection->get_connection_id(),std::move(send));
+                    if (auto mod = epoll_socket.mod(connection->get_socket().get_fd(), EPOLLIN | EPOLLOUT); !mod.has_value())
+                    {
+                        std::cerr << mod.error().to_string() << std::endl;
+                    }
                 }
             }
             std::this_thread::sleep_for(std::chrono::seconds(30));
@@ -96,6 +100,8 @@ int main ()
         }
     }
 
+    storage.set_path(config.value().default_storage_path);
+
     // todo also take /proc/meminfo
     std::cout << "                  ⢀⣀⣀⣀⣀⣀                  CLOUDLET@let-your-cloud \n";
     std::cout << "               ⡠⠔⠉⠁     ⠉⠑⢄ ⢀⣀⣤⣤⣤⣤⣄⣀\n";
@@ -147,7 +153,7 @@ int main ()
     Database database{config.value().database_host,config.value().database_port,config.value().database_username,config.value().database_name, config.value().database_password,config.value().max_reconnection_attempts};
     SendQueue send_queue;
 
-    std::jthread connection_checker_thread{connectChecking,std::ref(connection_controller),std::ref(send_queue)};
+    std::jthread connection_checker_thread{connectChecking,std::ref(connection_controller),std::ref(send_queue),std::ref(epoll_socket)};
     connection_checker_thread.detach();
     while (true)
     {

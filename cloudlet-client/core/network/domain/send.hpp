@@ -17,9 +17,10 @@ struct Send
     std::vector<std::byte> package_header;
 
     // for file type
-    std::string file_path;
     std::ifstream file_stream;
     std::uint64_t file_size;
+
+    std::function<void(std::uintmax_t,std::uintmax_t)> file_callback;
 
     bool operator==(const Send& other) const
     {
@@ -37,19 +38,19 @@ struct Send
         };
     }
 
-    static Send create_file_package(PackageType package_type, std::uint32_t& id, std::vector<std::byte>& package_header,
-        std::ifstream& file_stream, std::uint64_t& file_size, std::string& file_path)
+    static Send create_file_package(PackageType package_type, std::uint32_t id, std::vector<std::byte>& package_header,
+        std::ifstream& file_stream, std::uint64_t file_size, std::function<void(std::uintmax_t,std::uintmax_t)> file_callback)
     {
         return Send
         {
-            .total_length = package_header.size() + file_size + sizeof(id) + sizeof(std::uint8_t),
+             .total_length = package_header.size() + file_size + sizeof(id) + sizeof(std::uint8_t) + sizeof(std::uint64_t),
             .package_type = package_type,
             .id = id,
             .header_size = static_cast<std::uint32_t>(package_header.size()),
             .package_header = package_header,
-            .file_path = file_path,
             .file_stream = std::move(file_stream),
             .file_size = file_size,
+            .file_callback = file_callback
         };
     }
 };
