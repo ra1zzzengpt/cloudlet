@@ -3,8 +3,8 @@
 #include <cstdint>
 #include <unordered_map>
 
-#include "i_send_queue_gateway.hpp"
-#include "domain/send.hpp"
+#include <cloudlet-server/queue/i_send_queue_gateway.hpp>
+#include <cloudlet-server/queue/domain/send.hpp>
 
 class SendQueue final : public ISendQueueGateway
 {

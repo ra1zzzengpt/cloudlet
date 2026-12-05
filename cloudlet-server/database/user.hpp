@@ -9,14 +9,17 @@
 #include <string>
 #include <nlohmann/json.hpp>
 
+#include <cloudlet-server/database/file_info.hpp>
+
 struct User
 {
     std::uint32_t id;
     std::string login;
     std::string password;
     bool admin;
-    std::uintmax_t size;
+    std::uintmax_t capacity;
     std::uintmax_t used_size;
+    std::vector<FileInfo> file_infos;
 };
 
 inline void to_json_without_password(nlohmann::json& j, const User& u)
@@ -26,8 +29,9 @@ inline void to_json_without_password(nlohmann::json& j, const User& u)
         {"id",u.id},
         {"login",u.login},
         {"admin",u.admin},
-        {"size",u.size},
-        {"used_size",u.used_size}
+        {"capacity",u.capacity},
+        {"used_size",u.used_size},
+        {"file_infos",u.file_infos}
     };
 }
 
@@ -39,8 +43,9 @@ inline void to_json(nlohmann::json& j, const User& u)
         {"login", u.login},
         {"password",u.password},
         {"admin",u.admin},
-        {"size", u.size},
+        {"capacity", u.capacity},
         {"used_size",u.used_size},
+        {"file_infos",u.file_infos}
     };
 }
 
@@ -50,8 +55,9 @@ inline void from_json(const nlohmann::json& j, User& u)
     u.login = j.get<std::string>();
     u.password = j.get<std::string>();
     u.admin = j.get<bool>();
-    u.size = j.get<std::uintmax_t>();
+    u.capacity = j.get<std::uintmax_t>();
     u.used_size = j.get<std::uintmax_t>();
+    u.file_infos = j.get<std::vector<FileInfo>>();
 }
 
 #endif //CLOUDLET_USER_HPP

@@ -8,7 +8,7 @@
 #include <string>
 #include <nlohmann/json.hpp>
 
-#include "error/core_error.hpp"
+#include <cloudlet-client/core/domain/error/core_error.hpp>
 
 
 struct Config
@@ -26,6 +26,8 @@ struct Config
     {
         return Config{};
     }
+
+    bool operator==(const Config &) const = default;
 };
 
 inline void to_json(nlohmann::json& json, const Config& config)
@@ -55,7 +57,7 @@ inline void from_json(const nlohmann::json& json, Config& config)
         }
     } catch (const nlohmann::json::exception& e)
     {
-        throw CoreError{.type = JSON_PARSE_ERROR, .message = e.what()};
+        throw CoreError::create(CoreErrorType::JSON_PARSE_ERROR, e.what());
     }
 }
 

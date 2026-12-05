@@ -9,13 +9,13 @@
 #include <span>
 #include <cloudlet-client/core/gateways/i_package_tracer.hpp>
 
-#include "cloudlet-client/core/domain/error/core_error.hpp"
-#include "cloudlet-client/core/gateways/i_packages_queue_gateway.hpp"
+#include <cloudlet-client/core/domain/error/core_error.hpp>
+#include <cloudlet-client/core/gateways/i_packages_queue_gateway.hpp>
 
 class PackageTracer final : public IPackageTracer
 {
 public:
-    explicit PackageTracer(IPackagesQueueGateway& queue_gateway /* todo add hardcoded tracer-callbacks for new tcp packages */);
+    explicit PackageTracer(IPackagesQueueGateway& queue_gateway);
 
     PackageTracer(PackageTracer&) = delete;
     PackageTracer& operator=(PackageTracer&) = delete;

@@ -6,8 +6,8 @@
 #define CLOUDLET_I_CONFIGURATION_GATEWAY_HPP
 #include <expected>
 
-#include "cloudlet-client/core/domain/config.hpp"
-#include "cloudlet-client/core/domain/error/core_error.hpp"
+#include <cloudlet-client/core/domain/config.hpp>
+#include <cloudlet-client/core/domain/error/core_error.hpp>
 
 class IConfigurationGateway
 {

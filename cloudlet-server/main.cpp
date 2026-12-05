@@ -1,15 +1,15 @@
 #include <iostream>
-#include <sockets/socket.hpp>
-#include <sockets/listening_socket/listening_socket.hpp>
 #include <thread>
 #include <unistd.h>
 #include <csignal>
+#include <exception>
 #include <openssl/types.h>
-#include <ssl/ctx/ctx_create.hpp>
 
-#include <sockets/epoll_socket.hpp>
-
-#include "handlers/accept.hpp"
+#include <cloudlet-server/ssl/ctx/ctx_create.hpp>
+#include <cloudlet-server/sockets/socket.hpp>
+#include <cloudlet-server/sockets/listening_socket/listening_socket.hpp>
+#include <cloudlet-server/sockets/epoll_socket.hpp>
+#include <cloudlet-server/handlers/accept.hpp>
 
 namespace
 {
@@ -21,8 +21,8 @@ namespace
             {
                 if (std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now() - connection->get_last_activity()) > std::chrono::seconds(30))
                 {
-                    Package package{PackageType::Ping,0};
-                    Send send = Send::create_package(PackageType::Ping,0,{});
+                    Package package{PackageType::PING,0};
+                    Send send = Send::create_package(PackageType::PING,0,{});
                     send_queue.add(connection->get_connection_id(),std::move(send));
                     if (auto mod = epoll_socket.mod(connection->get_socket().get_fd(), EPOLLIN | EPOLLOUT); !mod.has_value())
                     {
@@ -33,87 +33,116 @@ namespace
             std::this_thread::sleep_for(std::chrono::seconds(30));
         }
     }
-    Config fillConfig()
+
+        // config.ip_address  = readLine("Enter ip address: ");
+        // config.port        = static_cast<std::uint16_t>(ask_while_not("Enter port: "));
+        // config.backlog     = static_cast<std::uint32_t>(ask_while_not("Enter backlog: "));
+        //
+        // config.path_to_cert_key    = readLine("Enter path to cert key: ");
+        // config.path_to_private_key = readLine("Enter path to private key: ");
+        //
+        // config.database_username = readLine("Enter database username: ");
+        // config.database_name     = readLine("Enter database name: ");
+        // config.database_password = readLine("Enter database password: ");
+        // config.database_host     = readLine("Enter database host: ");
+        // config.database_port     = readLine("Enter database port: ");
+        //
+        // config.max_reconnection_attempts = static_cast<std::uint32_t>(ask_while_not("Enter max reconnection attempts: "));
+        // config.max_events                = static_cast<std::uint32_t>(ask_while_not("Enter max events: "));
+        // config.default_storage_path      = readLine("Enter default storage path: ");
+
+    void print_banner(Config& config)
     {
-        Config config;
+        std::cout << "                  ⢀⣀⣀⣀⣀⣀                  CLOUDLET@let-your-cloud \n";
+        std::cout << "               ⡠⠔⠉⠁     ⠉⠑⢄ ⢀⣀⣤⣤⣤⣤⣄⣀\n";
+        std::cout << "             ⢀⠎            ⠑⡄⠉⠉⠉⠉⠳⣌⠉⣷     IP ADDRESS: " + config.ip_address + "\n";
+        std::cout << "       ⢀⠔⠊⠉⠉⠉⠁              ⢱   ⢀⡴⠋⢠⡟     PORT: " + std::to_string(config.port) + "\n";
+        std::cout << "      ⡰⠁                    ⠘⣤⣤⡴⠋⣀⡴⠋      BACKLOG: " + std::to_string(config.backlog) + "\n";
+        std::cout << "   ⡠⠔⠒⠁                  ⣀⢤⣲⡽⠛⢁⣤⡾⠝⢄       DATABASE: " + config.database_name + " (" + config.database_host + ":" + config.database_port + ") USER: " + config.database_username + " PASSWORD: " + std::string(std::string(config.database_password).length(),'*') + "\n";
+        std::cout << "  ⢰⠁                ⣀⡠⣤⣶⠿⠞⢋⣡⡴⡾⠟⠉   ⢱      CA PATH: " + config.path_to_cert_key + " \n";
+        std::cout << "⢀⣆⠘⣄          ⣀⣀⣤⣴⣶⠿⠞⠛⢉⣠⡴⣶⠯⠓⠉       ⡇     KEY PATH: " + config.path_to_private_key + "\n";
+        std::cout << "⠸⣏⠳⣤⣉⣒⣒⣒⣒⣶⣭⠿⠿⠞⠛⠉⢁⣀⣤⢶⡾⠯⠓⠉          ⡰⠁      \n";
+        std::cout << " ⠙⢦⣄⣉⠉⠉⠉⠉⢉⣀⣀⣠⣤⣴⣶⡻⠯⠛⠉⠁           ⢀⡠⠔⠁\n";
+        std::cout << "   ⠈⠉⠛⠛⠛⠛⠋⠉⠉⠁  ⠈⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠁\n";
+    }
 
-        auto readLine = [](const std::string& prompt)
-        {
-            std::cout << prompt;
-            std::cout.flush();
-            std::string line;
-            std::getline(std::cin, line);
-            return line;
-        };
-        auto ask_while_not = [readLine](const std::string& prompt)
-        {
-            while (true)
-            {
-                try
-                {
-                    return std::stoull(readLine(prompt));
-                } catch (std::exception& e)
-                {
-                    std::cerr << e.what() << '\n';
-                    std::cerr.flush();
-                }
-            }
-        };
+    void print_help()
+    {
+        std::cout
+                << "Cloudlet server\n"
+                << "Usage: ./cloudlet-server [ARGUMENT]\n\n"
+                << "Arguments:\n"
+                << "  help   Show this help message\n"
+                << "  init   Generate config.json with default values and explanations\n"
+                << "  run    Start the server (default when no arguments are provided)\n";
+    }
 
-        config.ip_address  = readLine("Enter ip address: ");
-        config.port        = static_cast<std::uint16_t>(ask_while_not("Enter port: "));
-        config.backlog     = static_cast<std::uint32_t>(ask_while_not("Enter backlog: "));
-
-        config.path_to_cert_key    = readLine("Enter path to cert key: ");
-        config.path_to_private_key = readLine("Enter path to private key: ");
-
-        config.database_username = readLine("Enter database username: ");
-        config.database_name     = readLine("Enter database name: ");
-        config.database_password = readLine("Enter database password: ");
-        config.database_host     = readLine("Enter database host: ");
-        config.database_port     = readLine("Enter database port: ");
-
-        config.max_reconnection_attempts = static_cast<std::uint32_t>(ask_while_not("Enter max reconnection attempts: "));
-        config.max_events                = static_cast<std::uint32_t>(ask_while_not("Enter max events: "));
-        config.default_storage_path      = readLine("Enter default storage path: ");
-
-        return config;
+    void print_config_filling_info()
+    {
+        std::cout
+                << "Guide for filling config.json\n\n"
+                << "Server:\n"
+                << "  ip_address            Use 0.0.0.0 in Docker, or 127.0.0.1 locally\n"
+                << "  port                  Default cloudlet-server port (8787)\n"
+                << "  backlog               Listen backlog for the main server (default: 256)\n"
+                << "  max_events            Max events for the main server (must be <= backlog)\n\n"
+                << "Database:\n"
+                << "  database_host         Docker database service name (e.g. db) or database IP\n"
+                << "  database_port         Default PostgreSQL port (5432)\n"
+                << "  database_name         Database name\n"
+                << "  database_username     Database username\n"
+                << "  database_password     Database password\n\n"
+                << "Storage & TLS:\n"
+                << "  default_storage_path  Path inside the container matching your Compose volume\n"
+                << "  path_to_cert_key      Certificate path inside your Docker volume\n"
+                << "  path_to_private_key   Private key path inside your Docker volume\n";
     }
 }
 
-int main ()
+int run_server (int argc, char* argv[])
 {
-    Storage storage;
+    Storage storage{"config.json"};
+    if (argc > 1)
+    {
+        std::string arg{argv[1]};
+        if (arg == "help")
+        {
+            print_help();
+            return EXIT_SUCCESS;
+        }
+        if (arg == "init")
+        {
+            Config config = Config::defaults();
+            if (auto saved = storage.save_config(config); !saved.has_value())
+            {
+                std::cerr << saved.error().to_string() << std::endl;
+                return EXIT_FAILURE;
+            }
+            print_config_filling_info();
+            return EXIT_SUCCESS;
+        }
+        if (arg == "run")
+        {
+            std::cout << "Starting server..." << std::endl;
+        } else
+        {
+            std::cout << "Unknown argument: " << arg << ". Please, use ./cloudlet-server help." << std::endl;
+            return EXIT_FAILURE;
+        }
+    }
     auto config = storage.load_config();
     if (!config.has_value())
     {
-        if (config.error().type != PARSE_ERROR && config.error().type != FILE_NOT_FOUND)
-        {
-            std::cerr << config.error().to_string() << std::endl;
-            return EXIT_FAILURE;
-        }
-        config = std::expected<Config,Error>{fillConfig()};
-        if (auto res = storage.save_config(config.value()); !res.has_value())
-        {
-            std::cerr << res.error().to_string() << std::endl;
-            return EXIT_FAILURE;
-        }
+        std::cerr << config.error().to_string() << std::endl;
+        return EXIT_FAILURE;
     }
 
     storage.set_path(config.value().default_storage_path);
 
-    // todo also take /proc/meminfo
-    std::cout << "                  ⢀⣀⣀⣀⣀⣀                  CLOUDLET@let-your-cloud \n";
-    std::cout << "               ⡠⠔⠉⠁     ⠉⠑⢄ ⢀⣀⣤⣤⣤⣤⣄⣀\n";
-    std::cout << "             ⢀⠎            ⠑⡄⠉⠉⠉⠉⠳⣌⠉⣷     IP ADDRESS: " + config.value().ip_address + "\n";
-    std::cout << "       ⢀⠔⠊⠉⠉⠉⠁              ⢱   ⢀⡴⠋⢠⡟     PORT: " + std::to_string(config.value().port) + "\n";
-    std::cout << "      ⡰⠁                    ⠘⣤⣤⡴⠋⣀⡴⠋      BACKLOG: " + std::to_string(config.value().backlog) + "\n";
-    std::cout << "   ⡠⠔⠒⠁                  ⣀⢤⣲⡽⠛⢁⣤⡾⠝⢄       DATABASE: " + config.value().database_name + " (" + config.value().database_host + ":" + config.value().database_port + ") USER: " + config.value().database_username + " PASSWORD: " + std::string(std::string(config.value().database_password).length(),'*') + "\n";
-    std::cout << "  ⢰⠁                ⣀⡠⣤⣶⠿⠞⢋⣡⡴⡾⠟⠉   ⢱      CA PATH: " + config.value().path_to_cert_key + " \n";
-    std::cout << "⢀⣆⠘⣄          ⣀⣀⣤⣴⣶⠿⠞⠛⢉⣠⡴⣶⠯⠓⠉       ⡇     KEY PATH: " + config.value().path_to_private_key + "\n";
-    std::cout << "⠸⣏⠳⣤⣉⣒⣒⣒⣒⣶⣭⠿⠿⠞⠛⠉⢁⣀⣤⢶⡾⠯⠓⠉          ⡰⠁      \n";
-    std::cout << " ⠙⢦⣄⣉⠉⠉⠉⠉⢉⣀⣀⣠⣤⣴⣶⡻⠯⠛⠉⠁           ⢀⡠⠔⠁\n";
-    std::cout << "   ⠈⠉⠛⠛⠛⠛⠋⠉⠉⠁  ⠈⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠁\n";
+    if (isatty(STDOUT_FILENO))
+    {
+        print_banner(config.value());
+    }
 
     std::signal(SIGPIPE,SIG_IGN);
     auto list = listening_socket(config.value().ip_address, config.value().port, config.value().backlog);
@@ -144,9 +173,12 @@ int main ()
         return EXIT_FAILURE;
     }
 
-    if (auto res = epoll_socket.add(STDIN_FILENO, EPOLLIN); !res.has_value())
+    if (isatty(STDIN_FILENO))
     {
-        std::cout << res.error().to_string() << std::endl;
+        if (auto res = epoll_socket.add(STDIN_FILENO, EPOLLIN); !res.has_value())
+        {
+            std::cerr << res.error().to_string() << std::endl;
+        }
     }
 
     ConnectionController connection_controller{};
@@ -171,7 +203,6 @@ int main ()
             {
                 std::string line;
                 std::getline(std::cin, line);
-                // todo maybe create command parser for base-admin commands
                 if (line == "q")
                 {
                     connection_checker_thread.request_stop();
@@ -188,11 +219,13 @@ int main ()
                 {
                     if (auto accepted = accept_connection(ctx,listening_socket,epoll_socket,connection_controller); !accepted.has_value())
                     {
-                        if (accepted.error().type == EPOLL_BLOCK)
+                        if (accepted.error().type == ErrType::EPOLL_BLOCK)
                         {
                             break;
                         }
                         std::cerr << accepted.error().to_string() << std::endl;
+                        // Do not spin forever on a persistent accept/epoll error.
+                        break;
                     }
                 }
                 continue;
@@ -209,9 +242,14 @@ int main ()
             {
                 if (auto recved = current_connection->recv(connection_controller,database,storage,send_queue,epoll_socket); !recved.has_value())
                 {
-                    if (recved.error().type == CONNECTION_CLOSED)
+                    if (recved.error().type == ErrType::CONNECTION_CLOSED)
                     {
                         std::cout << recved.error().to_string() << std::endl;
+                        continue;
+                    }
+                    if (recved.error().type == ErrType::RECV_CONNECTION)
+                    {
+                        connection_controller.remove_connection(current_connection->get_connection_id());
                         continue;
                     }
                     std::cout << recved.error().to_string() << std::endl;
@@ -221,12 +259,17 @@ int main ()
             {
                 if (auto sent = current_connection->send(connection_controller,send_queue); !sent.has_value())
                 {
-                    if (sent.error().type == CONNECTION_CLOSED)
+                    if (sent.error().type == ErrType::CONNECTION_CLOSED)
                     {
                         std::cout << sent.error().to_string() << std::endl;
                         continue;
                     }
-                    if (sent.error().type == WOULD_STOP_EPOLLOUT)
+                    if (sent.error().type == ErrType::EPOLL_BLOCK)
+                    {
+                        // Keep EPOLLOUT enabled to resume the pending write when the socket is writable.
+                        continue;
+                    }
+                    if (sent.error().type == ErrType::WOULD_STOP_EPOLLOUT)
                     {
                         if (auto modded = epoll_socket.mod(current_connection->get_socket().get_fd(), EPOLLIN); !modded.has_value())
                         {
@@ -239,4 +282,25 @@ int main ()
             }
         }
     }
+}
+
+int main (int argc, char* argv[])
+{
+    try
+    {
+        return run_server(argc, argv);
+    }
+    catch (const ServerError& error)
+    {
+        std::cerr << error.to_string() << std::endl;
+    }
+    catch (const std::exception& error)
+    {
+        std::cerr << error.what() << std::endl;
+    }
+    catch (...)
+    {
+        std::cerr << "unknown error" << std::endl;
+    }
+    return EXIT_FAILURE;
 }

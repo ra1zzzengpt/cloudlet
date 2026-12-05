@@ -1,10 +1,8 @@
-#include "confirm_config.hpp"
+#include <cloudlet-client/core/usecases/confirm_config.hpp>
 
-#include <iostream>
-
-#include "cloudlet-client/core/gateways/i_logging_gateway.hpp"
-
-ConfirmConfig::ConfirmConfig(IConfigurationGateway &configuration_gateway, ILogsGateway &logs_gateway, std::shared_ptr<IConnectionGateway> connection_gateway, ILoggingGateway& logging_gateway) : configuration_gateway_(configuration_gateway), logs_gateway_(logs_gateway), connection_gateway_(connection_gateway), logging_gateway_(logging_gateway) { }
+ConfirmConfig::ConfirmConfig(IConfigurationGateway &configuration_gateway, ILogsGateway &logs_gateway,
+    std::shared_ptr<IConnectionGateway> connection_gateway) :
+configuration_gateway_(configuration_gateway), logs_gateway_(logs_gateway), connection_gateway_(connection_gateway) { }
 
 std::expected<void, CoreError> ConfirmConfig::exec(Config& config)
 {
@@ -19,8 +17,6 @@ std::expected<void, CoreError> ConfirmConfig::exec(Config& config)
     {
         return std::unexpected{connected.error()};
     }
-
-    logging_gateway_.start_handle_connection();
 
     return {};
 }

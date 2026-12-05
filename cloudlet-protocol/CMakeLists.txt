@@ -14,8 +14,6 @@ add_library(cloudlet-protocol
         package/package.hpp
         PROTOCOL_SETTINGS.hpp
         error/protocol_error.hpp
-        parsers/protocol_parser.cpp
-        parsers/protocol_parser.hpp
         utils/bytes_cast.cpp
         utils/bytes_cast.hpp
         package/package_type.hpp)

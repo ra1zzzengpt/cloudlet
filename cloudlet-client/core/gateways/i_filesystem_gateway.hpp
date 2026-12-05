@@ -6,8 +6,8 @@
 #define CLOUDLET_I_FILESYSTEM_GATEWAY_HPP
 #include <expected>
 
-#include "cloudlet-client/core/domain/file.hpp"
-#include "cloudlet-client/core/domain/error/core_error.hpp"
+#include <cloudlet-client/core/domain/file_info.hpp>
+#include <cloudlet-client/core/domain/error/core_error.hpp>
 
 class IFilesystemGateway
 {

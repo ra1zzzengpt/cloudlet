@@ -2,7 +2,7 @@
 // Created by devnull on 22.10.2026.
 //
 
-#include "storage_controller.hpp"
+#include <cloudlet-client/core/infrastructure/storage_controller.hpp>
 
 #include <fstream>
 
@@ -76,14 +76,14 @@ std::expected<void, CoreError> StorageController::save_config(Config &config)
         std::filesystem::create_directories(std::filesystem::path(path_to_config_).parent_path(),ec);
         if (ec)
         {
-            return std::unexpected{CoreError{.type = CANT_CREATE_DIRECTORIES, .message = "can't create directories for configuration file."}};
+            return std::unexpected{CoreError::create(CoreErrorType::CANT_CREATE_DIRECTORIES, "can't create directories for configuration file.")};
         }
     }
 
     std::ofstream ofs(path_to_config_);
     if (!ofs.is_open())
     {
-        return std::unexpected{CoreError{.type = CANT_OPEN_FILE, .message = "can't open config."}};
+        return std::unexpected{CoreError::create(CoreErrorType::CANT_OPEN_FILE, "can't open config.")};
     }
     try
     {
@@ -104,4 +104,14 @@ Config& StorageController::get_config()
 bool StorageController::config_has_defaults()
 {
     return config_.server_host == 0 || config_.server_ip_address.empty() || config_.path_to_CA.empty();
+}
+
+std::expected<std::ifstream, CoreError> StorageController::open_ro(std::string path)
+{
+    return open_file<std::ifstream>(path);
+}
+
+std::expected<std::ofstream, CoreError> StorageController::open_rw(std::string path)
+{
+    return open_file<std::ofstream>(path);
 }

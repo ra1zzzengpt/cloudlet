@@ -16,8 +16,7 @@ add_executable(cloudlet-server main.cpp
         sockets/listening_socket/listening_socket.hpp
         sockets/socket.cpp
         sockets/socket.hpp
-        error/error.cpp
-        error/error.hpp
+        error/server_error.hpp
         error/type.hpp
         sockets/epoll_socket.cpp
         sockets/epoll_socket.hpp
@@ -44,6 +43,7 @@ add_executable(cloudlet-server main.cpp
         queue/i_send_queue_gateway.hpp
         storage/i_storage_gateway.hpp
         database/file_info.hpp
+        storage/domain/file.hpp
 )
 
 target_compile_features(cloudlet-server PRIVATE cxx_std_23)

@@ -1,9 +1,8 @@
-#include "package_tracer.hpp"
+#include <cloudlet-client/core/infrastructure/package_tracer.hpp>
 
 #include <iostream>
 
-#include "cloudlet-client/core/domain/error/core_error.hpp"
-#include "cloudlet-protocol/parsers/protocol_parser.hpp"
+#include <cloudlet-client/core/domain/error/core_error.hpp>
 
 PackageTracer::PackageTracer(IPackagesQueueGateway &queue_gateway) : queue_gateway_(queue_gateway) { }
 
@@ -26,5 +25,4 @@ std::expected<void, CoreError> PackageTracer::trace(Package& package)
         queue_gateway_.remove_response_queue(package.id);
     }
     return {};
-    // todo check another package type
 }

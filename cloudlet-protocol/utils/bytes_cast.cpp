@@ -1,8 +1,8 @@
-#include "bytes_cast.hpp"
+#include <cloudlet-protocol/utils/bytes_cast.hpp>
 
 #include <cstring>
 
-#include "package/package.hpp"
+#include <cloudlet-protocol/package/package.hpp>
 
 std::vector<std::byte> stringToBytes(std::string& str)
 {
@@ -10,7 +10,7 @@ std::vector<std::byte> stringToBytes(std::string& str)
     return {res.begin(),res.end()};
 }
 
-std::string bytesToString(std::span<std::byte> bytes)
+std::string bytesToString(std::span<const std::byte> bytes)
 {
     return std::string{reinterpret_cast<const char*>(bytes.data()),bytes.size()};
 }

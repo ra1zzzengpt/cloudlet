@@ -4,7 +4,7 @@
 
 #ifndef CLOUDLET_I_SEND_QUEUE_GATEWAY_HPP
 #define CLOUDLET_I_SEND_QUEUE_GATEWAY_HPP
-#include "cloudlet-server/queue/domain/send.hpp"
+#include <cloudlet-server/queue/domain/send.hpp>
 
 class ISendQueueGateway
 {

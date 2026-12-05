@@ -1,4 +1,4 @@
-#include "network_controller.hpp"
+#include <cloudlet-client/core/infrastructure/network_controller.hpp>
 
 #include <cstdint>
 #include <iostream>
@@ -11,8 +11,7 @@
 #include <sys/socket.h>
 #include <nlohmann/json.hpp>
 
-#include "cloudlet-protocol/parsers/protocol_parser.hpp"
-#include "cloudlet-protocol/utils/bytes_cast.hpp"
+#include <cloudlet-protocol/utils/bytes_cast.hpp>
 #include <cloudlet-client/core/network/domain/connection.hpp>
 #include <sys/eventfd.h>
 
@@ -26,11 +25,11 @@ NetworkController::NetworkController(
     std::shared_ptr<Connection> connection,
     IPackagesQueueGateway &requests_queue_gateway,
     IPackageTracer& package_tracer,
-    StorageController storage_controller) :
+    ILocalStorageGateway& local_storage_gateway) :
     connection_(connection),
     requestQueue_(requests_queue_gateway),
     packageTracer_(package_tracer),
-    storageController_(storage_controller),
+    local_storage_gateway_(local_storage_gateway),
     wake_fd_(eventfd(0,EFD_NONBLOCK | EFD_CLOEXEC))
 {}
 
@@ -44,7 +43,7 @@ NetworkController::~NetworkController()
     }
 }
 
-NetworkController::NetworkController(NetworkController&& other) noexcept : requestQueue_(other.requestQueue_), packageTracer_(other.packageTracer_), storageController_(other.storageController_)
+NetworkController::NetworkController(NetworkController&& other) noexcept : requestQueue_(other.requestQueue_), packageTracer_(other.packageTracer_), local_storage_gateway_(other.local_storage_gateway_)
 {
     connection_ = std::move(other.connection_);
     lastRequestID_ = other.lastRequestID_;
@@ -66,7 +65,7 @@ NetworkController& NetworkController::operator=(NetworkController &&other) noexc
     return *this;
 }
 
-std::expected<void, CoreError> NetworkController::login(std::string login, std::string password, std::function<void(Package&)>& callback)
+std::expected<void, CoreError> NetworkController::login(std::string login, std::string password, std::function<void(Package)>& callback)
 {
     nlohmann::json json;
     json["login"] = login;
@@ -75,7 +74,7 @@ std::expected<void, CoreError> NetworkController::login(std::string login, std::
 
     std::uint32_t id = requestQueue_.get_next_request_id();
 
-    Send send = Send::create_package(PackageType::Login,id,stringToBytes(payload));
+    Send send = Send::create_package(PackageType::LOGIN,id,stringToBytes(payload));
 
     requestQueue_.add_response_queue(id,callback);
     requestQueue_.add_request_queue(std::move(send));
@@ -91,14 +90,14 @@ std::expected<void, CoreError> NetworkController::login(std::string login, std::
     return {};
 }
 
-std::expected<void, CoreError> NetworkController::registration(std::string login, std::string password, std::function<void(Package&)>& callback)
+std::expected<void, CoreError> NetworkController::registration(std::string login, std::string password, std::function<void(Package)>& callback)
 {
     nlohmann::json json;
     json["login"] = login;
     json["password"] = password;
     std::string payload = json.dump();
     std::uint32_t id = requestQueue_.get_next_request_id();
-    Send send = Send::create_package(PackageType::Register,id,stringToBytes(payload));
+    Send send = Send::create_package(PackageType::REGISTER,id,stringToBytes(payload));
 
     requestQueue_.add_response_queue(id,callback);
     requestQueue_.add_request_queue(std::move(send));
@@ -114,19 +113,20 @@ std::uint32_t NetworkController::takeNextID()
 // THROWS EXCEPTION IF CONNECTION WAS CLOSED
 void NetworkController::start_handle_connection()
 {
-    pfd_ =
-    {
-        pollfd{.fd = connection_->get_socket().get_fd(), .events = POLLIN, .revents = 0},
-        pollfd{.fd = wake_fd_, .events = POLLIN, .revents = 0}
-    };
     worker_thread_ = std::jthread
     {
+        // todo NEW CONNECTION MUST STOP WHIT THREAD AND START IT AGAIN
         [this](std::stop_token stop_token)
         {
             try
             {
                 while (!stop_token.stop_requested())
                 {
+                    pfd_ =
+                    {
+                        pollfd{.fd = connection_->get_socket().get_fd(), .events = POLLIN, .revents = 0},
+                        pollfd{.fd = wake_fd_, .events = POLLIN, .revents = 0}
+                    };
                     if (requestQueue_.get_requests().empty())
                     {
                         pfd_[TCP_SOCKET].events &= static_cast<short>(~POLLOUT);
@@ -147,11 +147,11 @@ void NetworkController::start_handle_connection()
 
                     if (pfd_[TCP_SOCKET].revents & POLLIN)
                     {
-                        if (auto received = connection_->recv(packageTracer_,storageController_); !received.has_value())
+                        if (auto received = connection_->recv(packageTracer_,local_storage_gateway_); !received.has_value())
                         {
-                            if (received.error().type == CONNECTION_CLOSED)
+                            if (received.error().type == CoreErrorType::CONNECTION_CLOSED)
                             {
-                                throw CoreError{received.error()};
+                                throw CoreError::create(received.error().type, received.error().message);
                             }
                         }
                     }
@@ -159,9 +159,9 @@ void NetworkController::start_handle_connection()
                     if (pfd_[TCP_SOCKET].revents & POLLOUT)
                     {
                         if (auto sent = connection_->send(requestQueue_); !sent.has_value()
-                            && sent.error().type == CONNECTION_CLOSED)
+                            && (sent.error().type == CoreErrorType::CONNECTION_CLOSED || sent.error().type == CoreErrorType::SEND_ERROR))
                         {
-                            throw CoreError{sent.error()};
+                            throw CoreError::create(sent.error().type, sent.error().message);
                         }
                     }
 
@@ -171,9 +171,9 @@ void NetworkController::start_handle_connection()
                         if (read(wake_fd_,&counter,sizeof(counter)) == sizeof(counter))
                         {
                             if (auto sent = connection_->send(requestQueue_); !sent.has_value()
-                                && sent.error().type == CONNECTION_CLOSED)
+                                && (sent.error().type == CoreErrorType::CONNECTION_CLOSED || sent.error().type == CoreErrorType::RECV_ERROR))
                             {
-                                throw CoreError{sent.error()};
+                                throw CoreError::create(sent.error().type, sent.error().message);
                             }
                         }
                     }
@@ -189,5 +189,6 @@ void NetworkController::start_handle_connection()
 void NetworkController::wake_up()
 {
     std::uint64_t value = 1;
+    // can't be -1
     write(wake_fd_, &value, sizeof(value));
 }

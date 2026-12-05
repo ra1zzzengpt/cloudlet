@@ -3,7 +3,7 @@
 #include <cstdint>
 #include <vector>
 #include <fstream>
-#include "cloudlet-protocol/package/package_type.hpp"
+#include <cloudlet-protocol/package/package_type.hpp>
 
 struct Send
 {
@@ -20,26 +20,27 @@ struct Send
     std::ifstream file_stream;
     std::uint64_t file_size;
 
-    std::function<void(std::uintmax_t,std::uintmax_t)> file_callback;
+    std::function<void(std::uintmax_t)> runtime_callback;
 
     bool operator==(const Send& other) const
     {
         return this->id == other.id;
     }
 
-    static Send create_package(PackageType package_type, std::uint32_t id, std::vector<std::byte> package_header)
+    static Send create_package(PackageType package_type, std::uint32_t id, std::vector<std::byte> package_header,std::function<void(std::uintmax_t)> runtime_callback = nullptr)
     {
         return Send{
             .total_length = package_header.size() + sizeof(std::uint32_t) + sizeof(std::uint8_t),
             .package_type = package_type,
             .id = id,
             .header_size = static_cast<std::uint32_t>(package_header.size()),
-            .package_header = package_header
+            .package_header = package_header,
+            .runtime_callback = runtime_callback
         };
     }
 
     static Send create_file_package(PackageType package_type, std::uint32_t id, std::vector<std::byte>& package_header,
-        std::ifstream& file_stream, std::uint64_t file_size, std::function<void(std::uintmax_t,std::uintmax_t)> file_callback)
+        std::ifstream& file_stream, std::uint64_t file_size, std::function<void(std::uintmax_t)> runtime_callback)
     {
         return Send
         {
@@ -50,7 +51,7 @@ struct Send
             .package_header = package_header,
             .file_stream = std::move(file_stream),
             .file_size = file_size,
-            .file_callback = file_callback
+            .runtime_callback = runtime_callback
         };
     }
 };

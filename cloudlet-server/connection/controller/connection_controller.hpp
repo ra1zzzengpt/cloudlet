@@ -3,8 +3,8 @@
 #include <memory>
 #include <unordered_map>
 
-#include "i_connection_controller_gateway.hpp"
-#include "connection/connection.hpp"
+#include <cloudlet-server/connection/controller/i_connection_controller_gateway.hpp>
+#include <cloudlet-server/connection/connection.hpp>
 
 class ConnectionController : public IConnectionControllerGateway
 {

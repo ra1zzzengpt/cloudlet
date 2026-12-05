@@ -2,7 +2,7 @@
 #define CLOUDLET_LOGS_CONTROLLER_HPP
 #include <string>
 
-#include "cloudlet-client/core/gateways/i_logs_gateway.hpp"
+#include <cloudlet-client/core/gateways/i_logs_gateway.hpp>
 #include <fstream>
 
 class LogsController final : public ILogsGateway

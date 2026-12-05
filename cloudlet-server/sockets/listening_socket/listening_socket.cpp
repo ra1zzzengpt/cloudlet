@@ -1,18 +1,18 @@
-#include <sockets/listening_socket/listening_socket.hpp>
+#include <cloudlet-server/sockets/listening_socket/listening_socket.hpp>
 
 #include <sys/fcntl.h>
 #include <sys/socket.h>
 #include <netinet/in.h>
 #include <arpa/inet.h>
 
-std::expected<Socket,Error> listening_socket(const std::string& server_ip, const std::uint16_t& server_port, const std::int32_t& backlog)
+std::expected<Socket, ServerError> listening_socket(const std::string& server_ip, const std::uint16_t& server_port, const std::int32_t& backlog)
 {
     Socket sock(socket(AF_INET, SOCK_STREAM, IPPROTO_TCP));
 
     constexpr int reuse = 1;
     if (setsockopt(sock.get_fd(),SOL_SOCKET,SO_REUSEADDR,&reuse,sizeof(reuse)) == -1)
     {
-        return std::unexpected{Error{.type = SetSocketOptions, .message = "socket reuse_reuseaddr failed."}};
+        return std::unexpected{ServerError::create(ErrType::SET_SOCKET_OPTIONS, "socket reuse_reuseaddr failed.")};
     }
 
     sockaddr_in serv_addr{};
@@ -21,17 +21,17 @@ std::expected<Socket,Error> listening_socket(const std::string& server_ip, const
 
     if (inet_pton(AF_INET, server_ip.c_str(), &serv_addr.sin_addr) == -1)
     {
-        return std::unexpected{Error{.type = NetworkToPresentation, .message = "inet_pton failed."}};
+        return std::unexpected{ServerError::create(ErrType::NETWORK_TO_PRESENTATION, "inet_pton failed.")};
     }
 
     if (bind(sock.get_fd(),reinterpret_cast<sockaddr*>(&serv_addr),sizeof(serv_addr)) == -1)
     {
-        return std::unexpected{Error{.type = Bind, .message = "bind failed."}};
+        return std::unexpected{ServerError::create(ErrType::BIND, "bind failed.")};
     }
 
     if (listen(sock.get_fd(),backlog) == -1)
     {
-        return std::unexpected{Error{.type = Listen, .message = "listen failed."}};
+        return std::unexpected{ServerError::create(ErrType::LISTEN, "listen failed.")};
     }
 
     sock.make_nonblocking();

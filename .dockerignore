@@ -1,0 +1,27 @@
+.git
+.github
+.idea
+.gitignore
+
+**/build
+**/cmake-build-*
+**/.dockerignore
+
+# Only cloudlet-protocol and cloudlet-server are needed for the server image
+cloudlet-client
+cloudlet-telegram-bot
+cloudlet-database
+cloudlet-certificates
+downloads
+download
+pics
+docs
+README.md
+LICENSE
+docker-compose.yaml
+
+**/SERVER_SECRETS.env
+**/SERVER_SECRETS.hpp
+**/config.json
+**/.env
+**/.env.*

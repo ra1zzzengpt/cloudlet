@@ -1,4 +1,5 @@
-#include "send_queue.hpp"
+#include <iostream>
+#include <cloudlet-server/queue/send_queue.hpp>
 
 SendQueue &SendQueue::operator=(SendQueue &&other) noexcept
 {
@@ -26,6 +27,7 @@ void SendQueue::remove(std::uint32_t connection_id)
 
 void SendQueue::remove(std::uint32_t connection_id, std::uint32_t index)
 {
+    std::cout << "remove(" << connection_id << ")" << std::endl;
     if (queue_.size() - 1 < index)
     {
         return;

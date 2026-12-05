@@ -1,6 +1,6 @@
 #include <openssl/ssl.h>
 #include <openssl/err.h>
-#include <recv/recv.hpp>
+#include <cloudlet-protocol/recv/recv.hpp>
 #include <cstdint>
 
 std::expected<std::size_t, ProtocolError> recvPart(SSL* ssl, const std::span<std::byte> data)
@@ -9,17 +9,17 @@ std::expected<std::size_t, ProtocolError> recvPart(SSL* ssl, const std::span<std
 
     if (read < 0 && (SSL_get_error(ssl,static_cast<std::int32_t>(read)) == SSL_ERROR_WANT_WRITE || SSL_get_error(ssl,static_cast<std::int32_t>(read)) == SSL_ERROR_WANT_READ))
     {
-        return std::unexpected{ProtocolError{.type = ProtocolErrorType::WouldBlock}};
+        return std::unexpected{ProtocolError::create(ProtocolErrorType::WouldBlock, "")};
     }
 
     if (read < 0)
     {
-        return std::unexpected{ProtocolError{.type = ProtocolErrorType::ReadError, .message = "fatal connection error"}};
+        return std::unexpected{ProtocolError::create(ProtocolErrorType::ReadError, "fatal connection error")};
     }
 
     if (read == 0)
     {
-        return std::unexpected{ProtocolError{.type = ProtocolErrorType::ConnectionClosed}};
+        return std::unexpected{ProtocolError::create(ProtocolErrorType::ConnectionClosed, "")};
     }
     
     return read;

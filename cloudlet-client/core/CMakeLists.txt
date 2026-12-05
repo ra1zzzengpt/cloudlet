@@ -15,7 +15,7 @@ add_library(cloudlet-client-core
         gateways/i_local_storage_gateway.hpp
         domain/config.hpp
         gateways/i_logs_gateway.hpp
-        domain/file.hpp
+        domain/file_info.hpp
         gateways/i_filesystem_gateway.hpp
         infrastructure/storage_controller.cpp
         infrastructure/storage_controller.hpp
@@ -25,7 +25,7 @@ add_library(cloudlet-client-core
         infrastructure/logs_controller.hpp
         network/domain/socket.cpp
         network/domain/socket.hpp
-        gateways/i_logging_gateway.hpp
+        gateways/i_auth_gateway.hpp
         usecases/register.cpp
         usecases/register.hpp
         usecases/login.cpp
@@ -43,9 +43,20 @@ add_library(cloudlet-client-core
         network/domain/send.hpp
         usecases/send_file.cpp
         usecases/send_file.hpp
+        usecases/load_file.cpp
+        usecases/load_file.hpp
+        utils/unit_scaling.cpp
+        utils/unit_scaling.hpp
+        parsers/response_parser.cpp
+        parsers/response_parser.hpp
 )
 
 target_link_libraries(cloudlet-client-core
         PUBLIC
         cloudlet-protocol
         nlohmann_json::nlohmann_json)
+
+if (BUILD_TESTING)
+    include(CTest)
+    add_subdirectory(tests)
+endif ()

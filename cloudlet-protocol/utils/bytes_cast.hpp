@@ -5,7 +5,7 @@
 #include <vector>
 #include <cstring>
 
-#include "cloudlet-protocol/error/protocol_error.hpp"
+#include <cloudlet-protocol/error/protocol_error.hpp>
 
 template <typename T>
 std::span<const std::byte> asBytes(const T& value)
@@ -22,7 +22,7 @@ template <typename T> std::expected<T,ProtocolError> fromBytes(const std::span<s
 {
     if (sizeof(T) != bytes.size())
     {
-        return std::unexpected{ProtocolError{.type = ProtocolErrorType::BytesCastError, .message = "bytes of casting does not match."}};
+        return std::unexpected{ProtocolError::create(ProtocolErrorType::BytesCastError, "bytes of casting does not match.")};
     }
 
     T value;
@@ -34,6 +34,6 @@ template <typename T> std::expected<T,ProtocolError> fromBytes(const std::span<s
 
 std::vector<std::byte> stringToBytes(std::string& str);
 
-std::string bytesToString(std::span<std::byte> bytes);
+std::string bytesToString(std::span<const std::byte> bytes);
 
 #endif //CLOUDLET_BYTES_CAST_HPP

@@ -7,15 +7,15 @@
 
 enum class PackageType : std::uint8_t
 {
-    NonState = 0,
-    Ping = 1,
-    Pong = 2,
-    Login = 3,
-    Register = 4,
-    File = 5,
-    FileInfo = 6,
+    NON_STATE = 0,
+    PING = 1,
+    PONG = 2,
+    LOGIN = 3,
+    REGISTER = 4,
+    FILE = 5,
+    FILE_INFO = 6,
 
-    Err = 255
+    ERR = 255
 };
 
 #endif //CLOUDLET_PACKAGE_TYPE_HPP

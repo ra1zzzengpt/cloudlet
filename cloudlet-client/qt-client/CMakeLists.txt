@@ -9,20 +9,24 @@ endif()
 set(CMAKE_AUTOMOC ON)
 
 add_executable(cloudlet-qt-client main.cpp
-        ui/widgets/main_window.cpp
-        ui/widgets/main_window.hpp
-        ui/widgets/server_widget.cpp
-        ui/widgets/server_widget.hpp
-        ui/widgets/entry_widget.cpp
-        ui/widgets/entry_widget.hpp
-        ui/widgets/main_widget.cpp
-        ui/widgets/main_widget.hpp
-        error/error.hpp
-        error/error_type.hpp
-        ui/widgets/file_widget.cpp
-        ui/widgets/file_widget.hpp
+        ui/composite-widgets/main_window.cpp
+        ui/composite-widgets/main_window.hpp
+        ui/composite-widgets/server_widget.cpp
+        ui/composite-widgets/server_widget.hpp
+        ui/composite-widgets/entry_widget.cpp
+        ui/composite-widgets/entry_widget.hpp
+        ui/composite-widgets/main_widget.cpp
+        ui/composite-widgets/main_widget.hpp
+        ui/composite-widgets/file_widget.cpp
+        ui/composite-widgets/file_widget.hpp
         ui/dialogs/file_dialog.cpp
         ui/dialogs/file_dialog.hpp
+        ui/widgets/progress_widget.cpp
+        ui/widgets/progress_widget.hpp
+        ui/widgets/loading_state_widget.cpp
+        ui/widgets/loading_state_widget.hpp
+        ui/dialogs/account_dialog.cpp
+        ui/dialogs/account_dialog.hpp
 )
 
 target_compile_features(cloudlet-qt-client PRIVATE cxx_std_23)

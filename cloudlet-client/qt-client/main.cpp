@@ -1,16 +1,17 @@
 #include <iostream>
 #include <QApplication>
 #include <QMessageBox>
-#include <ui/widgets/main_window.hpp>
+#include <cloudlet-client/qt-client/ui/composite-widgets/main_window.hpp>
 
-#include "cloudlet-client/core/infrastructure/logs_controller.hpp"
-#include "cloudlet-client/core/infrastructure/network_controller.hpp"
-#include "cloudlet-client/core/infrastructure/packages_queue.hpp"
-#include "cloudlet-client/core/infrastructure/package_tracer.hpp"
-#include "cloudlet-client/core/infrastructure/storage_controller.hpp"
-#include "cloudlet-client/core/usecases/confirm_config.hpp"
-#include "cloudlet-client/core/usecases/login.hpp"
-#include "cloudlet-protocol/utils/bytes_cast.hpp"
+#include <cloudlet-client/core/infrastructure/logs_controller.hpp>
+#include <cloudlet-client/core/infrastructure/network_controller.hpp>
+#include <cloudlet-client/core/infrastructure/packages_queue.hpp>
+#include <cloudlet-client/core/infrastructure/package_tracer.hpp>
+#include <cloudlet-client/core/infrastructure/storage_controller.hpp>
+#include <cloudlet-client/core/parsers/response_parser.hpp>
+#include <cloudlet-client/core/usecases/confirm_config.hpp>
+#include <cloudlet-client/core/usecases/login.hpp>
+#include <cloudlet-protocol/utils/bytes_cast.hpp>
 
 //                   ⢀⣀⣀⣀⣀⣀
 //                ⡠⠔⠉⠁     ⠉⠑⢄ ⢀⣀⣤⣤⣤⣤⣄⣀
@@ -55,13 +56,15 @@ int main(int argc, char** args)
 
     NetworkController network_controller{client_connection,request_queue,package_tracer,storage_controller};
     request_queue.set_wake_up_callback([&network_controller] { network_controller.wake_up(); });
+    network_controller.start_handle_connection();
 
-    ConfirmConfig confirm_config{storage_controller,logs_controller,client_connection,network_controller};
-    LoginUC login{network_controller};
-    RegisterUC register_uc{network_controller};
-    SendFileUC send_file_uc{request_queue};
+    ConfirmConfig confirm_config{storage_controller,logs_controller,client_connection};
+    LoginUC login{network_controller,storage_controller,logs_controller};
+    RegisterUC register_uc{network_controller,storage_controller,logs_controller};
+    SendFileUC send_file_uc{request_queue,logs_controller};
+    LoadFileUC load_file_uc{request_queue,logs_controller};
 
-    MainWindow main_window(storage_controller,send_file_uc,confirm_config,login,register_uc);
+    MainWindow main_window(send_file_uc,confirm_config,login,register_uc,load_file_uc);
 
     if (auto loaded = storage_controller.load_config(); !loaded.has_value())
     {
@@ -79,39 +82,45 @@ int main(int argc, char** args)
             main_window.LoadByServerSettings();
         } else
         {
-            network_controller.start_handle_connection();
             Config config = storage_controller.get_config();
             if (config.remember)
             {
-                std::function<void(Package&)> pkg_callback = [&main_window](Package& package)
+                std::function<void(Package)> callback = [&main_window](Package package)
                 {
-                    std::string pkg_text = bytesToString(package.data);
-
                     QMetaObject::invokeMethod(
                         &main_window,
-                        [&main_window, pkg_text = std::move(pkg_text)]
+                        [&main_window,package]
                         {
-                            try
+                            if (package.type == PackageType::ERR)
                             {
-                                nlohmann::json parsed = nlohmann::json::parse(pkg_text);
-
+                                if (auto parsed = ResponseParser::parse_error(package.data); !parsed.has_value())
+                                {
+                                    showCriticalError(parsed.error().message.c_str());
+                                } else
+                                {
+                                    showCriticalError(parsed.value().message.c_str());
+                                }
+                            }
+                            if (auto response = ResponseParser::parse_login(package.data); !response.has_value())
+                            {
+                                showCriticalError(response.error().message.c_str());
+                            } else
+                            {
                                 main_window.LoadByMain(
-                                    parsed["login"].get<std::string>(),
-                                    parsed["id"].get<std::uint32_t>(),
-                                    parsed["admin"].get<bool>(),
-                                    parsed["size"].get<std::uintmax_t>(),
-                                    parsed["used_size"].get<std::uintmax_t>()
+                                    response.value().login,
+                                    response.value().id,
+                                    response.value().admin,
+                                    response.value().capacity,
+                                    response.value().used_size,
+                                    response.value().file_infos
                                 );
                             }
-                            catch (const nlohmann::json::exception& e)
-                            {
-                                showCriticalError(e.what());
-                            }
                         },
-                        Qt::QueuedConnection
-                    );
+                            Qt::QueuedConnection
+                        );
                 };
-                if (auto logged = login.exec(config.login,config.password,pkg_callback); !logged.has_value())
+
+                if (auto logged = login.exec(config.login,config.password,config.remember,callback); !logged.has_value())
                 {
                     showCriticalError(logged.error().message.c_str());
                 }

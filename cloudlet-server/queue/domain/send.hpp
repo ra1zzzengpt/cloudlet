@@ -4,8 +4,8 @@
 #include <fstream>
 #include <vector>
 
-#include "send_type.hpp"
-#include "cloudlet-protocol/package/package_type.hpp"
+#include <cloudlet-server/queue/domain/send_type.hpp>
+#include <cloudlet-protocol/package/package_type.hpp>
 
 struct Send
 {
@@ -34,12 +34,12 @@ struct Send
         };
     }
 
-    static Send create_file_package(PackageType package_type, std::uint32_t& id, std::vector<std::byte>& package_header,
-        std::ifstream& file_stream, std::uint64_t& file_size, std::string& file_path)
+    static Send create_file_package(PackageType package_type, std::uint32_t& id, std::vector<std::byte>&& package_header,
+        std::ifstream&& file_stream, std::uint64_t file_size, std::string& file_path)
     {
         return Send
         {
-            .total_length = package_header.size() + file_size + sizeof(id) + sizeof(std::uint8_t),
+            .total_length = package_header.size() + file_size + sizeof(id) + sizeof(std::uint8_t) + sizeof(std::uint64_t),
             .package_type = package_type,
             .id = id,
             .header_size = static_cast<std::uint32_t>(package_header.size()),

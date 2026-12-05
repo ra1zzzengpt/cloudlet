@@ -7,13 +7,13 @@
 
 #include <expected>
 
-#include <connection/connection.hpp>
-#include <error/error.hpp>
+#include <cloudlet-server/connection/connection.hpp>
+#include <cloudlet-server/error/server_error.hpp>
 
-#include <sockets/epoll_socket.hpp>
+#include <cloudlet-server/sockets/epoll_socket.hpp>
 
-#include "connection/controller/connection_controller.hpp"
+#include <cloudlet-server/connection/controller/connection_controller.hpp>
 
-std::expected<void,Error> accept_connection(SSL_CTX* ctx, Socket& listening_socket, EpollSocket& epoll_socket, ConnectionController& connection_controller);
+std::expected<void, ServerError> accept_connection(SSL_CTX* ctx, Socket& listening_socket, EpollSocket& epoll_socket, ConnectionController& connection_controller);
 
 #endif //CLOUDLET_ACCEPT_HPP

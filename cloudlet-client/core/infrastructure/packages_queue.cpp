@@ -1,4 +1,4 @@
-#include "packages_queue.hpp"
+#include <cloudlet-client/core/infrastructure/packages_queue.hpp>
 
 #include <iostream>
 #include <ostream>
@@ -49,7 +49,7 @@ std::uint32_t PackagesQueue::get_next_request_id()
     return ++request_id_;
 }
 
-void PackagesQueue::add_response_queue(std::uint32_t request_id, std::function<void(Package &package)> &request_callback)
+void PackagesQueue::add_response_queue(std::uint32_t request_id, std::function<void(Package)> &request_callback)
 {
     response_queue_.emplace(request_id, request_callback);
 }
@@ -62,7 +62,7 @@ void PackagesQueue::remove_response_queue(std::uint32_t request_id)
     }
 }
 
-std::optional<std::function<void(Package&)>> PackagesQueue::get_response_callback(std::uint32_t request_id)
+std::optional<std::function<void(Package)>> PackagesQueue::get_response_callback(std::uint32_t request_id)
 {
     if (response_queue_.contains(request_id))
     {

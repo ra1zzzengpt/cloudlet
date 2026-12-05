@@ -2,7 +2,7 @@
 // Created by devnull on 23.10.2026.
 //
 
-#include "socket.hpp"
+#include <cloudlet-client/core/network/domain/socket.hpp>
 
 #include <fcntl.h>
 #include <unistd.h>

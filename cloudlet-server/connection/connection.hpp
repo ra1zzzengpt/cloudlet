@@ -11,43 +11,45 @@
 #include <fstream>
 #include <string>
 #include <openssl/types.h>
-#include <sockets/socket.hpp>
+#include <cloudlet-server/sockets/socket.hpp>
 #include <array>
 #include <expected>
 #include <vector>
 
-#include "cloudlet-protocol/package/package.hpp"
-#include "controller/i_connection_controller_gateway.hpp"
-#include "database/database.hpp"
-#include "error/error.hpp"
-#include "queue/send_queue.hpp"
-#include "sockets/epoll_socket.hpp"
-#include "storage/storage.hpp"
+#include <cloudlet-protocol/package/package.hpp>
+#include <cloudlet-server/connection/controller/i_connection_controller_gateway.hpp>
+#include <cloudlet-server/database/database.hpp>
+#include <cloudlet-server/error/server_error.hpp>
+#include <cloudlet-server/queue/send_queue.hpp>
+#include <cloudlet-server/sockets/epoll_socket.hpp>
+#include <cloudlet-server/storage/storage.hpp>
 
 class ConnectionController;
 
 enum class RecvConnectionState
 {
-    TotalLength,
-    TotalHeader,
-    PackagePayload,
-    ProcessPackage,
-    FileHeaderLength,
-    FileHeader,
-    FilePayload,
-    FileProcessPackage,
+    TOTAL_LENGTH,
+    PACKAGE_TYPE,
+    PACKAGE_ID,
+    PACKAGE_PAYLOAD,
+    PROCESS_PACKAGE,
+    FILE_HEADER_LENGTH,
+    FILE_HEADER,
+    FILE_PAYLOAD,
+    FILE_PROCESS_PACKAGE,
 };
 
 enum class SendConnectionState
 {
-    TotalLength,
-    TotalHeader,
-    PackagePayload,
-    ProcessPackage,
-    FileHeaderLength,
-    FileHeader,
-    FilePayload,
-    FileProcessPackage,
+    TOTAL_LENGTH,
+    PACKAGE_TYPE,
+    PACKAGE_ID,
+    PACKAGE_PAYLOAD,
+    PROCESS_PACKAGE,
+    FILE_HEADER_LENGTH,
+    FILE_HEADER,
+    FILE_PAYLOAD,
+    FILE_PROCESS_PACKAGE,
 };
 
 // Connection RAII
@@ -72,9 +74,9 @@ public:
     [[nodiscard]] std::uint32_t get_account_id();
 
     // Handling current connection state
-    [[nodiscard]] std::expected<void,Error> recv(IConnectionControllerGateway& controller, IDatabaseGateway& database, IStorageGateway& storage, ISendQueueGateway& send_queue, EpollSocket& epoll_socket);
+    [[nodiscard]] std::expected<void, ServerError> recv(IConnectionControllerGateway& controller, IDatabaseGateway& database, IStorageGateway& storage, ISendQueueGateway& send_queue, EpollSocket& epoll_socket);
 
-    [[nodiscard]] std::expected<void,Error> send(IConnectionControllerGateway& connection_controller, ISendQueueGateway& send_queue);
+    [[nodiscard]] std::expected<void, ServerError> send(IConnectionControllerGateway& connection_controller, ISendQueueGateway& send_queue);
 
     void set_account_id(std::uint32_t new_id);
 
@@ -85,6 +87,42 @@ private:
     void reset_recv_state();
 
     void reset_send_state();
+
+    // recv state handlers
+    std::expected<void, ServerError> recv_total_length(std::uint32_t& cursor, IConnectionControllerGateway& controller);
+
+    std::expected<void, ServerError> recv_package_type(std::uint32_t& cursor, IConnectionControllerGateway& controller);
+
+    std::expected<void, ServerError> recv_package_id(std::uint32_t& cursor, IConnectionControllerGateway& controller);
+
+    std::expected<void, ServerError> recv_package_payload(std::uint32_t& cursor);
+
+    std::expected<void, ServerError> recv_file_header_length(std::uint32_t& cursor, IConnectionControllerGateway& controller, IDatabaseGateway& database);
+
+    std::expected<void, ServerError> recv_file_header(std::uint32_t& cursor, IConnectionControllerGateway& controller, IStorageGateway& storage);
+
+    std::expected<void, ServerError> recv_file_payload(std::uint32_t& cursor, std::uint32_t chunk_size);
+
+    std::expected<void, ServerError> recv_process_package(IConnectionControllerGateway& controller, IDatabaseGateway& database, IStorageGateway& storage, ISendQueueGateway& send_queue, EpollSocket& epoll_socket);
+
+    std::expected<void, ServerError> recv_file_process_package(IConnectionControllerGateway& controller, IDatabaseGateway& database, IStorageGateway& storage, ISendQueueGateway& send_queue, EpollSocket& epoll_socket);
+
+    // send state handlers
+    std::expected<void, ServerError> send_initialize(Send& next_send);
+
+    std::expected<void, ServerError> send_total_length(IConnectionControllerGateway& controller, ISendQueueGateway& send_queue);
+
+    std::expected<void, ServerError> send_package_type(IConnectionControllerGateway& controller, ISendQueueGateway& send_queue);
+
+    std::expected<void, ServerError> send_package_id(IConnectionControllerGateway& controller, ISendQueueGateway& send_queue);
+
+    std::expected<void, ServerError> send_package_payload(IConnectionControllerGateway& controller, ISendQueueGateway& send_queue);
+
+    std::expected<void, ServerError> send_file_header_length(IConnectionControllerGateway& controller, ISendQueueGateway& send_queue);
+
+    std::expected<void, ServerError> send_file_header(IConnectionControllerGateway& controller, ISendQueueGateway& send_queue);
+
+    std::expected<void, ServerError> send_file_payload(IConnectionControllerGateway& controller, ISendQueueGateway& send_queue, std::uint64_t file_size);
 
     Socket socket_;
     SSL* ssl_;
@@ -141,7 +179,7 @@ private:
     std::uint64_t sent_total_length_bytes_;
 
     std::array<std::byte,4> send_id_buffer_;
-    std::uint32_t sent_total_header_bytes_;
+    std::uint32_t sent_id_bytes_;
 
     std::vector<std::byte> send_header_buffer_;
     std::uint32_t sent_header_bytes_;

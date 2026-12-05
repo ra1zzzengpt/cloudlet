@@ -24,6 +24,23 @@ struct Config
     std::uint32_t max_reconnection_attempts;
     std::uint32_t max_events;
     std::string default_storage_path;
+
+    static Config defaults()
+    {
+        return Config{
+            .ip_address = "0.0.0.0",
+            .port = 8787,
+            .backlog = 256,
+            .path_to_cert_key = "cert.pem",
+            .path_to_private_key = "key.pem",
+            .database_username = "USERNAME",
+            .database_password = "PASSWORD",
+            .database_host = "db",
+            .database_port = "5432",
+            .max_reconnection_attempts = 2,
+            .max_events = 256,
+            .default_storage_path = "storage"};
+    };
 };
 
 inline void to_json(nlohmann::json& json, const Config& config)

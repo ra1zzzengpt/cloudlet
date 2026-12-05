@@ -25,4 +25,12 @@ inline void to_json(nlohmann::json& j, const FileInfo& f)
     };
 }
 
+inline void from_json(const nlohmann::json& j, FileInfo& f)
+{
+    f.id = j["id"].get<std::uint32_t>();
+    f.owner_id = j["owner_id"].get<std::uint32_t>();
+    f.size = j["size"].get<std::uintmax_t>();
+    f.path = j["path"].get<std::string>();
+}
+
 #endif //CLOUDLET_FILE_HPP

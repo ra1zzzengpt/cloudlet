@@ -35,6 +35,10 @@ struct ProtocolError
         return ProtocolErrorTypeToString(type) + ": " + message;
     }
 
+    static ProtocolError create(ProtocolErrorType type, std::string message)
+    {
+        return ProtocolError{type, std::move(message)};
+    }
 };
 
 #endif //CLOUDLET_PROTOCOL_ERROR_HPP

@@ -4,9 +4,9 @@
 #include <expected>
 #include <pqxx/pqxx>
 
-#include "i_database_gateway.hpp"
-#include "user.hpp"
-#include "error/error.hpp"
+#include <cloudlet-server/database/i_database_gateway.hpp>
+#include <cloudlet-server/database/user.hpp>
+#include <cloudlet-server/error/server_error.hpp>
 
 class Database final : public IDatabaseGateway
 {
@@ -21,16 +21,17 @@ public:
     Database(Database&& other) noexcept;
     Database& operator=(Database&& other) noexcept;
 
-    std::expected<User,Error> addUser(std::string login, std::string password) override;
+    std::expected<User, ServerError> addUser(std::string login, std::string password) override;
 
-    std::expected<std::optional<User>,Error> getByLogin(std::string login) override;
+    std::expected<std::optional<User>, ServerError> getByLogin(std::string login) override;
 
-    std::expected<FileInfo, Error> addFile(std::uint32_t user_id, std::uintmax_t size, std::string path) override;
+    std::expected<FileInfo, ServerError> addFile(std::uint32_t user_id, std::uintmax_t size, std::string path) override;
 
-    std::expected<std::optional<User>, Error> getById(std::uint32_t) override;
+    std::expected<std::optional<User>, ServerError> getById(std::uint32_t) override;
 
+    std::expected<bool, ServerError> hasUserPermissionsToFile(std::uint32_t user_id, std::string path) override;
 private:
-    std::expected<void, Error> reconnect();
+    std::expected<void, ServerError> reconnect();
 
     std::string database_connection_string_;
     pqxx::connection connection_;

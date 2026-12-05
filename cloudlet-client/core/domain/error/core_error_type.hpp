@@ -5,7 +5,7 @@
 #ifndef CLOUDLET_CORE_ERROR_TYPE_HPP
 #define CLOUDLET_CORE_ERROR_TYPE_HPP
 
-enum CoreErrorType
+enum class CoreErrorType
 {
     CANT_OPEN_FILE,
     FILE_NOT_EXISTS,
