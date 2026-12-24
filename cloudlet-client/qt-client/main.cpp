@@ -1,10 +1,14 @@
 #include <iostream>
 #include <QApplication>
+#include <QColor>
+#include <QFile>
 #include <QMessageBox>
+#include <QPalette>
+#include <QStyleFactory>
 #include <cloudlet-client/qt-client/ui/composite-widgets/main_window.hpp>
 
 #include <cloudlet-client/core/infrastructure/logs_controller.hpp>
-#include <cloudlet-client/core/infrastructure/network_controller.hpp>
+#include <cloudlet-client/core/infrastructure/io_network_module.hpp>
 #include <cloudlet-client/core/infrastructure/packages_queue.hpp>
 #include <cloudlet-client/core/infrastructure/package_tracer.hpp>
 #include <cloudlet-client/core/infrastructure/storage_controller.hpp>
@@ -12,6 +16,8 @@
 #include <cloudlet-client/core/usecases/confirm_config.hpp>
 #include <cloudlet-client/core/usecases/login.hpp>
 #include <cloudlet-protocol/utils/bytes_cast.hpp>
+
+#include "cloudlet-client/core/infrastructure/auth_module.hpp"
 
 //                   ⢀⣀⣀⣀⣀⣀
 //                ⡠⠔⠉⠁     ⠉⠑⢄ ⢀⣀⣤⣤⣤⣤⣄⣀
@@ -31,19 +37,52 @@
 
 namespace
 {
-    void showCriticalError(const QString& message)
+    void showCriticalError(const std::string& message)
     {
         QMessageBox critical_message_box;
         critical_message_box.setWindowTitle("Critical Error");
         critical_message_box.setIcon(QMessageBox::Critical);
-        critical_message_box.setText(message);
+        critical_message_box.setText(message.c_str());
         critical_message_box.exec();
     }
+
+    std::function<void(std::string)> error_callback = [](std::string e)->void
+    {
+        return showCriticalError(e);
+    };
 }
 
 int main(int argc, char** args)
 {
     QApplication application(argc,args);
+
+    application.setStyle(QStyleFactory::create("Fusion"));
+
+    QPalette palette;
+    palette.setColor(QPalette::Window, QColor("#0A0A0A"));
+    palette.setColor(QPalette::WindowText, QColor("#FFFFFF"));
+    palette.setColor(QPalette::Base, QColor("#0E0E0E"));
+    palette.setColor(QPalette::AlternateBase, QColor("#121212"));
+    palette.setColor(QPalette::ToolTipBase, QColor("#181818"));
+    palette.setColor(QPalette::ToolTipText, QColor("#FFFFFF"));
+    palette.setColor(QPalette::Text, QColor("#FFFFFF"));
+    palette.setColor(QPalette::Button, QColor("#1A1A1A"));
+    palette.setColor(QPalette::ButtonText, QColor("#FFFFFF"));
+    palette.setColor(QPalette::BrightText, QColor("#FFFFFF"));
+    palette.setColor(QPalette::Link, QColor("#FFFFFF"));
+    palette.setColor(QPalette::Highlight, QColor("#3A3A3A"));
+    palette.setColor(QPalette::HighlightedText, QColor("#FFFFFF"));
+    palette.setColor(QPalette::PlaceholderText, QColor("#8C8C8C"));
+    palette.setColor(QPalette::Disabled, QPalette::WindowText, QColor("#5A5A5A"));
+    palette.setColor(QPalette::Disabled, QPalette::Text, QColor("#5A5A5A"));
+    palette.setColor(QPalette::Disabled, QPalette::ButtonText, QColor("#5A5A5A"));
+    application.setPalette(palette);
+
+    QFile style_file(":/styles/dark_style.qss");
+    if (style_file.open(QIODevice::ReadOnly | QIODevice::Text))
+    {
+        application.setStyleSheet(QString::fromUtf8(style_file.readAll()));
+    }
 
     LogsController logs_controller{"assets/logs/logs.log"};
 
@@ -54,13 +93,15 @@ int main(int argc, char** args)
 
     StorageController storage_controller{"assets/config/config.json"};
 
-    NetworkController network_controller{client_connection,request_queue,package_tracer,storage_controller};
+    IONetworkModule network_controller{client_connection,request_queue,package_tracer,storage_controller,error_callback};
     request_queue.set_wake_up_callback([&network_controller] { network_controller.wake_up(); });
     network_controller.start_handle_connection();
 
+    AuthModule auth_module{request_queue};
+
     ConfirmConfig confirm_config{storage_controller,logs_controller,client_connection};
-    LoginUC login{network_controller,storage_controller,logs_controller};
-    RegisterUC register_uc{network_controller,storage_controller,logs_controller};
+    LoginUC login{auth_module,storage_controller,logs_controller};
+    RegisterUC register_uc{auth_module,storage_controller,logs_controller};
     SendFileUC send_file_uc{request_queue,logs_controller};
     LoadFileUC load_file_uc{request_queue,logs_controller};
 

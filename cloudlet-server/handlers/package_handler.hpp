@@ -10,6 +10,10 @@
 #include <cloudlet-server/sockets/epoll_socket.hpp>
 #include <cloudlet-server/storage/storage.hpp>
 
-std::expected<void, ServerError> package_handler(Package& package, Connection& connection, IConnectionControllerGateway& connection_controller, IDatabaseGateway& database, ISendQueueGateway& send_queue, IStorageGateway& storage, EpollSocket& epoll_socket, std::uintmax_t filesize = 0);
+#include "crypto/i_crypto.hpp"
+
+std::expected<void, ServerError> package_handler(Package& package, Connection& connection,
+                                                 IConnectionControllerGateway& connection_controller, IDatabaseGateway& database, ISendQueueGateway& send_queue,
+                                                 IStorageGateway& storage, EpollSocket& epoll_socket, ICrypto& crypto, std::uintmax_t filesize = 0);
 
 #endif //CLOUDLET_PACKAGE_HANDLER_HPP

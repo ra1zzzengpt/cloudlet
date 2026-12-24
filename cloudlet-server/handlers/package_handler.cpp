@@ -40,7 +40,7 @@ namespace
 
     std::expected<void, ServerError> handle_login(Package &package, Connection &connection,
                                             IDatabaseGateway &database, ISendQueueGateway &send_queue,
-                                            EpollSocket &epoll_socket)
+                                            EpollSocket &epoll_socket, ICrypto& crypto)
     {
         std::string login;
         std::string password;
@@ -62,29 +62,35 @@ namespace
             {
                 return handle_error(package, connection, send_queue, epoll_socket, "uncorrected login or password");
             }
-            if (get.value().value().password == password)
+            if (auto argon = crypto.argon2id(password, get.value().value().salt); !argon.has_value())
             {
-                connection.set_account_id(get.value().value().id);
-                nlohmann::json json_payload;
-                to_json_without_password(json_payload, get.value().value());
-                std::string payload = json_payload.dump();
-                Send send = Send::create_package(PackageType::LOGIN, package.id, stringToBytes(payload));
-                send_queue.add(connection.get_connection_id(), std::move(send));
-                if (auto added = epoll_socket.mod(connection.get_socket().get_fd(), EPOLLIN | EPOLLOUT); !added.
-                    has_value())
+                return std::unexpected{argon.error()};
+            } else
+            {
+                if (get.value().value().password_hash == argon.value())
                 {
-                    return std::unexpected{added.error()};
+                    connection.set_account_id(get.value().value().id);
+                    nlohmann::json json_payload;
+                    to_json_without_password(json_payload, get.value().value());
+                    std::string payload = json_payload.dump();
+                    Send send = Send::create_package(PackageType::LOGIN, package.id, stringToBytes(payload));
+                    send_queue.add(connection.get_connection_id(), std::move(send));
+                    if (auto added = epoll_socket.mod(connection.get_socket().get_fd(), EPOLLIN | EPOLLOUT); !added.
+                        has_value())
+                    {
+                        return std::unexpected{added.error()};
+                    }
+                    return {};
                 }
-                return {};
-            }
 
-            return handle_error(package, connection, send_queue, epoll_socket, "uncorrected login or password");
+                return handle_error(package, connection, send_queue, epoll_socket, "uncorrected login or password");
+            }
         }
     }
 
     std::expected<void, ServerError> handle_register(Package &package, Connection &connection,
                                                IDatabaseGateway &database, ISendQueueGateway &send_queue,
-                                               EpollSocket &epoll_socket)
+                                               EpollSocket &epoll_socket, ICrypto& crypto)
     {
         std::string login;
         std::string password;
@@ -97,24 +103,33 @@ namespace
         {
             return std::unexpected{ServerError::create(ErrType::PARSE_PACKAGE_PAYLOAD_ERROR, e.what())};
         }
-        if (auto added = database.addUser(login, password); !added.has_value())
+
+        std::vector<std::uint8_t> salt(32);
+        if (auto r = crypto.random_bytes(salt); !r.has_value()) return std::unexpected{r.error()};
+        if (auto argon = crypto.argon2id(password, salt); !argon.has_value())
         {
-            std::cout << added.error().message << std::endl;
-            return handle_error(package, connection, send_queue, epoll_socket, "database error");
+            return std::unexpected{argon.error()};
         } else
         {
-            connection.set_account_id(added.value().id);
-            nlohmann::json json_payload;
-            to_json_without_password(json_payload, added.value());
-            std::string payload = json_payload.dump();
-            Send send = Send::create_package(PackageType::REGISTER, package.id, stringToBytes(payload));
-            send_queue.add(connection.get_connection_id(), std::move(send));
-            if (auto added_to_epoll = epoll_socket.mod(connection.get_socket().get_fd(), EPOLLIN | EPOLLOUT); !
-                added_to_epoll.has_value())
+            if (auto added = database.addUser(login, salt, argon.value()); !added.has_value())
             {
-                return std::unexpected{added_to_epoll.error()};
+                std::cout << added.error().message << std::endl;
+                return handle_error(package, connection, send_queue, epoll_socket, "database error");
+            } else
+            {
+                connection.set_account_id(added.value().id);
+                nlohmann::json json_payload;
+                to_json_without_password(json_payload, added.value());
+                std::string payload = json_payload.dump();
+                Send send = Send::create_package(PackageType::REGISTER, package.id, stringToBytes(payload));
+                send_queue.add(connection.get_connection_id(), std::move(send));
+                if (auto added_to_epoll = epoll_socket.mod(connection.get_socket().get_fd(), EPOLLIN | EPOLLOUT); !
+                    added_to_epoll.has_value())
+                {
+                    return std::unexpected{added_to_epoll.error()};
+                }
+                return {};
             }
-            return {};
         }
     }
 
@@ -213,7 +228,9 @@ namespace
         }
 }
 
-std::expected<void, ServerError> package_handler(Package& package, Connection& connection, IConnectionControllerGateway& connection_controller, IDatabaseGateway& database, ISendQueueGateway& send_queue, IStorageGateway& storage, EpollSocket& epoll_socket, std::uintmax_t filesize)
+std::expected<void, ServerError> package_handler(Package& package, Connection& connection,
+    IConnectionControllerGateway& connection_controller, IDatabaseGateway& database, ISendQueueGateway& send_queue,
+    IStorageGateway& storage, EpollSocket& epoll_socket, ICrypto& crypto, std::uintmax_t filesize)
 {
     if (connection.get_account_id() == 0)
     {
@@ -221,11 +238,11 @@ std::expected<void, ServerError> package_handler(Package& package, Connection& c
         {
             case PackageType::LOGIN:
             {
-                return handle_login(package,connection,database,send_queue,epoll_socket);
+                return handle_login(package,connection,database,send_queue,epoll_socket,crypto);
             }
             case PackageType::REGISTER:
             {
-                return handle_register(package,connection,database,send_queue,epoll_socket);
+                return handle_register(package,connection,database,send_queue,epoll_socket, crypto);
             }
             default:
             {

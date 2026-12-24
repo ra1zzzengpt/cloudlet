@@ -44,6 +44,11 @@ add_executable(cloudlet-server main.cpp
         storage/i_storage_gateway.hpp
         database/file_info.hpp
         storage/domain/file.hpp
+        crypto/crypto.cpp
+        crypto/crypto.hpp
+        crypto/i_crypto.hpp
+        connection/downloading_file_info.cpp
+        connection/downloading_file_info.hpp
 )
 
 target_compile_features(cloudlet-server PRIVATE cxx_std_23)

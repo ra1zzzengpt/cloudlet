@@ -2,6 +2,7 @@
 #define CLOUDLET_I_LOGGING_GATEWAY_HPP
 #include <expected>
 #include <string>
+#include <functional>
 
 #include <cloudlet-client/core/domain/error/core_error.hpp>
 #include <cloudlet-protocol/package/package.hpp>

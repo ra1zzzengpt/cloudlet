@@ -43,6 +43,7 @@ QWidget(parent)
     m_capacity_progress_bar->setSizePolicy(QSizePolicy::Preferred,QSizePolicy::Minimum);
 
     m_account_button = new QPushButton(login_.c_str(), this);
+    m_account_button->setIcon(user_icon_);
 
     m_top_layout->addWidget(m_capacity_progress_bar);
     m_top_layout->addWidget(m_account_button);
@@ -73,8 +74,10 @@ QWidget(parent)
     m_current_file->setVisible(false);
 
     m_select_file = new QPushButton("Select file",this);
+    m_select_file->setIcon(select_icon_);
 
     m_upload_file = new QPushButton("Upload file", this);
+    m_upload_file->setIcon(upload_icon_);
 
     m_menu_layout->addWidget(m_current_file);
     m_menu_layout->addWidget(m_select_file);
@@ -147,7 +150,7 @@ void MainWidget::add_new_files()
     };
     for (auto file_info : file_infos_)
     {
-        QWidget *file_widget = new FileWidget(file_info.path,file_info.size,load_file_uc_,add_download_callback,m_container);
+        QWidget *file_widget = new FileWidget(file_info.path,file_info.size,load_file_uc_,add_download_callback,file_pixmap_,m_container);
         m_container_files->addWidget(file_widget);
     }
 }
@@ -178,7 +181,7 @@ void MainWidget::on_upload(Package package)
                 return m_loading_state_widget->addDownloading(filename, size);
             };
             QWidget *file_widget = new FileWidget(response.value().path,
-                                                  response.value().size, load_file_uc_,add_download_callback, m_container);
+                                                  response.value().size, load_file_uc_,add_download_callback,file_pixmap_, m_container);
             m_container_files->addWidget(file_widget);
             m_current_file->setVisible(false);
             used_size_ += response.value().size;

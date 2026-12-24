@@ -46,8 +46,7 @@ Connection::Connection(Socket socket, SSL* ssl, std::string ip_address, std::uin
     recv_file_payload_size_(0),
     recv_payload_bytes_(0),
     recv_payload_buffer_{},
-    ofs_{},
-    recv_file_path_{},
+    recv_downloading_file_info_{},
     send_package_type_(PackageType::NON_STATE),
     send_total_length_(0),
     send_total_length_buffer_{},
@@ -96,8 +95,7 @@ Connection::Connection(Connection &&other)  noexcept : socket_(std::move(other.s
                                                        recv_file_payload_size_(other.recv_file_payload_size_),
                                                        recv_payload_bytes_(other.recv_payload_bytes_),
                                                        recv_payload_buffer_(std::move(other.recv_payload_buffer_)),
-                                                       ofs_(std::move(other.ofs_)),
-                                                       recv_file_path_(std::move(other.recv_file_path_)),
+                                                       recv_downloading_file_info_(std::move(other.recv_downloading_file_info_)),
                                                        send_package_type_(other.send_package_type_),
                                                        send_total_length_(other.send_total_length_),
                                                        send_total_length_buffer_(other.send_total_length_buffer_),
@@ -147,8 +145,7 @@ Connection &Connection::operator=(Connection &&other) noexcept
         recv_file_payload_size_ = other.recv_file_payload_size_;
         recv_payload_bytes_ = other.recv_payload_bytes_;
         recv_payload_buffer_ = std::move(other.recv_payload_buffer_);
-        ofs_ = std::move(other.ofs_);
-        recv_file_path_ = std::move(other.recv_file_path_);
+        recv_downloading_file_info_ = std::move(other.recv_downloading_file_info_);
         send_package_type_ = other.send_package_type_;
         send_total_length_ = other.send_total_length_;
         send_total_length_buffer_ = other.send_total_length_buffer_;
@@ -171,9 +168,9 @@ Connection &Connection::operator=(Connection &&other) noexcept
 
 void Connection::reset_recv_state()
 {
-    if (ofs_.is_open())
+    if (recv_downloading_file_info_.get_ofstream().is_open())
     {
-        ofs_.close();
+        recv_downloading_file_info_.get_ofstream().close();
     }
 
     recv_connection_state_ = RecvConnectionState::TOTAL_LENGTH;
@@ -194,7 +191,7 @@ void Connection::reset_recv_state()
     recv_file_payload_size_ = 0;
     recv_payload_bytes_ = 0;
     recv_payload_buffer_.clear();
-    recv_file_path_.clear();
+    recv_downloading_file_info_.get_path().clear();
 }
 
 void Connection::reset_send_state()
@@ -240,7 +237,7 @@ std::uint32_t Connection::get_connection_id()
 
 // Handling your connection
 // Starting from receiving length bytes to buffer (8 bytes)
-std::expected<void, ServerError> Connection::recv(IConnectionControllerGateway& controller, IDatabaseGateway& database, IStorageGateway& storage, ISendQueueGateway& send_queue, EpollSocket& epoll_socket)
+std::expected<void, ServerError> Connection::recv(IConnectionControllerGateway& controller, IDatabaseGateway& database, IStorageGateway& storage, ISendQueueGateway& send_queue, EpollSocket& epoll_socket, ICrypto& crypto)
 {
     if (const auto recv = recvPart(ssl_, base_recv_buffer_); !recv.has_value())
     {
@@ -327,7 +324,7 @@ std::expected<void, ServerError> Connection::recv(IConnectionControllerGateway& 
             }
             if (recv_connection_state_ == RecvConnectionState::PROCESS_PACKAGE)
             {
-                if (auto recved = recv_process_package(controller, database, storage, send_queue, epoll_socket); !recved.has_value())
+                if (auto recved = recv_process_package(controller, database, storage, send_queue, epoll_socket, crypto); !recved.has_value())
                 {
                     return std::unexpected{recved.error()};
                 }
@@ -335,7 +332,7 @@ std::expected<void, ServerError> Connection::recv(IConnectionControllerGateway& 
             }
             if (recv_connection_state_ == RecvConnectionState::FILE_PROCESS_PACKAGE)
             {
-                if (auto recved = recv_file_process_package(controller, database, storage, send_queue, epoll_socket); !recved.has_value())
+                if (auto recved = recv_file_process_package(controller, database, storage, send_queue, epoll_socket, crypto); !recved.has_value())
                 {
                     return std::unexpected{recved.error()};
                 }
@@ -470,19 +467,19 @@ std::expected<void, ServerError> Connection::recv_file_header(std::uint32_t& cur
         try
         {
             nlohmann::json json = nlohmann::json::parse(parsed);
-            recv_file_path_ = json["path"].get<std::string>();
+            recv_downloading_file_info_.set_path(json["path"].get<std::string>());
         } catch (nlohmann::json::exception& e)
         {
             return std::unexpected{ServerError::create(ErrType::UNABLE_PACKAGE, "can't parse header of file package" + std::string(e.what()))};
         }
-        if (auto opened = storage.create_and_open(account_id_,recv_file_path_); !opened.has_value())
+        if (auto opened = storage.create_and_open(account_id_,recv_downloading_file_info_.get_path()); !opened.has_value())
         {
             // closing connection because next N bytes will wake up our epoll thread
             controller.remove_connection(connection_id_);
             return std::unexpected{opened.error()};
         } else
         {
-            ofs_ = std::move(opened.value().fstream);
+            recv_downloading_file_info_.set_ofstream(std::move(opened.value().fstream));
         }
         recv_connection_state_ = recv_file_payload_size_ == 0
             ? RecvConnectionState::FILE_PROCESS_PACKAGE
@@ -495,7 +492,7 @@ std::expected<void, ServerError> Connection::recv_file_header(std::uint32_t& cur
 std::expected<void, ServerError> Connection::recv_file_payload(std::uint32_t& cursor, std::uint32_t chunk_size)
 {
     std::uintmax_t will_written = recv_file_payload_size_ - received_file_bytes_ > chunk_size - cursor ? chunk_size - cursor : recv_file_payload_size_ - received_file_bytes_;
-    ofs_.write(reinterpret_cast<const char *>(&base_recv_buffer_[cursor]),will_written);
+    recv_downloading_file_info_.get_ofstream().write(reinterpret_cast<const char *>(&base_recv_buffer_[cursor]),will_written);
     received_file_bytes_ += will_written;
     cursor += will_written;
     if (received_file_bytes_ == recv_file_payload_size_)
@@ -505,10 +502,10 @@ std::expected<void, ServerError> Connection::recv_file_payload(std::uint32_t& cu
     return {};
 }
 
-std::expected<void, ServerError> Connection::recv_process_package(IConnectionControllerGateway& controller, IDatabaseGateway& database, IStorageGateway& storage, ISendQueueGateway& send_queue, EpollSocket& epoll_socket)
+std::expected<void, ServerError> Connection::recv_process_package(IConnectionControllerGateway& controller, IDatabaseGateway& database, IStorageGateway& storage, ISendQueueGateway& send_queue, EpollSocket& epoll_socket, ICrypto& crypto)
 {
     Package package{.type = recv_package_type_, .id = recv_id_, .data = recv_payload_buffer_};
-    if (auto handled = package_handler(package, *this, controller, database, send_queue, storage, epoll_socket, recv_file_payload_size_); !handled.has_value())
+    if (auto handled = package_handler(package, *this, controller, database, send_queue, storage, epoll_socket, crypto, recv_file_payload_size_); !handled.has_value())
     {
         reset_recv_state();
         return std::unexpected{handled.error()};
@@ -517,12 +514,13 @@ std::expected<void, ServerError> Connection::recv_process_package(IConnectionCon
     return {};
 }
 
-std::expected<void, ServerError> Connection::recv_file_process_package(IConnectionControllerGateway& controller, IDatabaseGateway& database, IStorageGateway& storage, ISendQueueGateway& send_queue, EpollSocket& epoll_socket)
+std::expected<void, ServerError> Connection::recv_file_process_package(IConnectionControllerGateway& controller, IDatabaseGateway& database, IStorageGateway& storage, ISendQueueGateway& send_queue, EpollSocket& epoll_socket, ICrypto& crypto)
 {
     Package package = Package::create(recv_package_type_, recv_id_, file_header_buffer_);
     const std::uintmax_t filesize = recv_file_payload_size_;
+    recv_downloading_file_info_.set_successful(true);
     reset_recv_state();
-    if (auto handled = package_handler(package,*this,controller,database, send_queue,storage, epoll_socket, filesize); !handled.has_value())
+    if (auto handled = package_handler(package,*this,controller,database, send_queue,storage, epoll_socket, crypto, filesize); !handled.has_value())
     {
         return std::unexpected{handled.error()};
     }
@@ -534,7 +532,7 @@ std::uint32_t Connection::get_account_id()
     return account_id_;
 }
 
-std::expected<void, ServerError> Connection::send(IConnectionControllerGateway& controller, ISendQueueGateway& send_queue)
+std::expected<void, ServerError> Connection::send(IConnectionControllerGateway& controller, ISendQueueGateway& send_queue, ICrypto& crypto)
 {
     while (!send_queue.get(connection_id_).empty())
     {
@@ -605,9 +603,6 @@ std::expected<void, ServerError> Connection::send(IConnectionControllerGateway& 
         }
         if (send_connection_state_ == SendConnectionState::FILE_PROCESS_PACKAGE)
         {
-            // TODO !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
-            // TODO IF CONNECTION LOST BUT FILE NOT FULLY DOWNLOADED WE MUST DELETE WHIS FILE!!!
-            // TODO !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
             send_queue.remove(connection_id_,0);
             reset_send_state();
             continue;

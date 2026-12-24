@@ -19,7 +19,7 @@ public:
 
     virtual ~IDatabaseGateway() = default;
 
-    virtual std::expected<User, ServerError> addUser(std::string login, std::string password) = 0;
+    virtual std::expected<User, ServerError> addUser(std::string login, std::vector<std::uint8_t> salt, std::vector<std::uint8_t> password_hash) = 0;
 
     virtual std::expected<std::optional<User>, ServerError> getByLogin(std::string login) = 0;
 

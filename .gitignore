@@ -7,3 +7,4 @@ cloudlet-client/qt-client/assets/config
 downloads/
 cloudlet-server/config.json
 cloudlet-server/.env
+cloudlet-client/qml-client

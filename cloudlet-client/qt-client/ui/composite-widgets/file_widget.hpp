@@ -16,12 +16,17 @@ class FileWidget : public QWidget
     Q_OBJECT
 public:
     // todo add file Icon
-    FileWidget(std::string name, std::uintmax_t size, LoadFileUC& load_file_uc, std::function<AddedWidget(std::string filename, std::uintmax_t size)> add_download_callback, QWidget* parent);
+    FileWidget(std::string name, std::uintmax_t size, LoadFileUC& load_file_uc,
+        std::function<AddedWidget(std::string filename, std::uintmax_t size)> add_download_callback,
+        QPixmap& file_icon,
+        QWidget* parent);
 protected:
     void mousePressEvent(QMouseEvent *event) override;
 private:
     // MEMBERS
     QHBoxLayout* m_root_layout;
+    QLabel* m_icon_label;
+    QPixmap& m_file_icon;
     QLabel* m_name_label;
     QLabel* m_size_label;
 

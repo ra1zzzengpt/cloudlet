@@ -34,6 +34,8 @@ enum class ErrType
     CANT_OPEN_FILE,
     CONNECTION_CLOSED,
     PARSE_ERROR,
+    ARGON2_IDENTITY_ERROR,
+    OSSL_RANDOM_ERROR,
 };
 
 inline std::string ErrType_to_string(const ErrType& type)
@@ -71,6 +73,8 @@ inline std::string ErrType_to_string(const ErrType& type)
         case ErrType::CANT_OPEN_FILE:              return "CANT_OPEN_FILE";
         case ErrType::CONNECTION_CLOSED:           return "CONNECTION_CLOSED";
         case ErrType::PARSE_ERROR:                 return "PARSE_ERROR";
+        case ErrType::ARGON2_IDENTITY_ERROR:       return "ARGON2_IDENTITY_ERROR";
+        case ErrType::OSSL_RANDOM_ERROR:           return "OSSL_RANDOM_ERROR";
         default:                                   return "UNKNOWN_ERROR";
     }
 }

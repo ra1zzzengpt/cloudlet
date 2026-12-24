@@ -38,3 +38,17 @@ target_link_libraries(cloudlet-qt-client
         Qt6::Widgets)
 
 target_include_directories(cloudlet-qt-client PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+
+qt_add_resources(cloudlet-qt-client "assets"
+        PREFIX "/"
+        BASE "assets"
+        FILES
+        assets/styles/dark_style.qss
+        assets/icons/arrow_down.png
+        assets/icons/arrow_up.png
+        assets/icons/cloudlet_icon.png
+        assets/icons/file.png
+        assets/icons/folder.png
+        assets/icons/select.png
+        assets/icons/user.png
+)

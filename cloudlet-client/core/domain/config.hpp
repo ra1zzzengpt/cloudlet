@@ -20,7 +20,7 @@ struct Config
     bool remember;
 
     std::string login;
-    std::string password; // todo future password_hash
+    std::string password;
 
     static Config defaults()
     {

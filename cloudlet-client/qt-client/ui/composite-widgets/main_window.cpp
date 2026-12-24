@@ -25,11 +25,16 @@ load_file_uc_(load_file_uc)
     // ========================= TOP LAYOUT ==============================
     m_top_layout = new QHBoxLayout();
 
+    m_icon_label = new QLabel(this);
+    m_cloudlet_icon = QPixmap(":/icons/cloudlet_icon.png");
+
     m_cloudlet_label = new QLabel("Cloudlet",this);
     m_cloudlet_label->setObjectName("TopRootLabel");
 
     m_exit_button = new QPushButton("X",this);
 
+    m_icon_label->setPixmap(m_cloudlet_icon.scaled(m_cloudlet_label->size(), Qt::KeepAspectRatio, Qt::SmoothTransformation));
+    m_top_layout->addWidget(m_icon_label);
     m_top_layout->addWidget(m_cloudlet_label);
     m_top_layout->addStretch();
     m_top_layout->addWidget(m_exit_button);

@@ -4,6 +4,7 @@
 
 #include <cloudlet-server/database/database.hpp>
 #include <iostream>
+#include <pqxx/pqxx>
 
 namespace
 {
@@ -51,21 +52,23 @@ Database::Database(Database &&other) noexcept :
     max_reconnect_attempts_count_(other.max_reconnect_attempts_count_)
 { }
 
-std::expected<User, ServerError> Database::addUser(std::string login, std::string password)
+std::expected<User, ServerError> Database::addUser(std::string login, std::vector<std::uint8_t> salt, std::vector<std::uint8_t> password_hash)
 {
     std::uint32_t reconnect_attempts = 0;
     while (reconnect_attempts != max_reconnect_attempts_count_)
     {
         try
         {
+            pqxx::bytes salt_bytes(reinterpret_cast<const std::byte*>(salt.data()), reinterpret_cast<const std::byte*>(salt.data() + salt.size()));
+            pqxx::bytes password_hash_bytes(reinterpret_cast<const std::byte*>(password_hash.data()), reinterpret_cast<const std::byte*>(password_hash.data() + password_hash.size()));
             pqxx::work transaction(connection_);
             // language=SQL
-            pqxx::result result = transaction.exec("INSERT INTO users (login,password) VALUES ($1,$2) RETURNING id,admin,capacity,used_size",
-                                                   pqxx::params(login, password));
+            pqxx::result result = transaction.exec("INSERT INTO users (login,salt,password_hash) VALUES ($1,$2,$3) RETURNING id,admin,capacity,used_size",
+                                                   pqxx::params(login, salt_bytes, password_hash_bytes));
             // language=SQL
             pqxx::result result_files = transaction.exec("SELECT files.id,files.owner_id,files.size,files.path FROM files WHERE files.owner_id = $1", pqxx::params(result.one_row()["id"].as<std::uint32_t>()));
             transaction.commit();
-            return User{result.one_row()["id"].as<std::uint32_t>(),login,password,result.one_row()["admin"].as<bool>(),result.one_row()["capacity"].as<std::uintmax_t>(), result.one_row()["used_size"].as<std::uintmax_t>()};
+            return User{.id = result.one_row()["id"].as<std::uint32_t>(),.login = login,.admin = result.one_row()["admin"].as<bool>(), .capacity = result.one_row()["capacity"].as<std::uintmax_t>(), .used_size = result.one_row()["used_size"].as<std::uintmax_t>()};
         } catch (pqxx::broken_connection& e)
         {
             if (reconnect_attempts != max_reconnect_attempts_count_)
@@ -92,7 +95,7 @@ std::expected<std::optional<User>, ServerError> Database::getByLogin(std::string
     {
         pqxx::work transaction(connection_);
         // language=SQL
-        pqxx::result result = transaction.exec("SELECT id,password,admin,capacity,used_size FROM users WHERE login = $1", pqxx::params(login));
+        pqxx::result result = transaction.exec("SELECT id,salt,password_hash,admin,capacity,used_size FROM users WHERE login = $1", pqxx::params(login));
         // language=SQL
         pqxx::result result_files = transaction.exec("SELECT files.id,files.owner_id,files.size,files.path FROM files WHERE files.owner_id = $1", pqxx::params(result.one_row()["id"].as<std::uint32_t>()));
         transaction.commit();
@@ -116,8 +119,12 @@ std::expected<std::optional<User>, ServerError> Database::getByLogin(std::string
         {
             return std::nullopt;
         }
+        auto st = result.one_row()["salt"].as<pqxx::bytes>();
+        std::vector salt(reinterpret_cast<const std::uint8_t*>(st.data()), reinterpret_cast<const std::uint8_t*>(st.data() + st.size()));
+        auto ph = result.one_row()["password_hash"].as<pqxx::bytes>();
+        std::vector password_hash(reinterpret_cast<const std::uint8_t*>(ph.data()), reinterpret_cast<const std::uint8_t*>(ph.data() + ph.size()));
 
-        return User{.id = result.one_row()["id"].as<std::uint32_t>(), .login = login, .password = result.one_row()["password"].as<std::string>(), .admin = result.one_row()["admin"].as<bool>(), .capacity = result.one_row()["capacity"].as<std::uintmax_t>(), .used_size = result.one_row()["used_size"].as<std::uintmax_t>(), .file_infos = file_infos};
+        return User{.id = result.one_row()["id"].as<std::uint32_t>(), .login = login, .salt = salt, .password_hash = password_hash, .admin = result.one_row()["admin"].as<bool>(), .capacity = result.one_row()["capacity"].as<std::uintmax_t>(), .used_size = result.one_row()["used_size"].as<std::uintmax_t>(), .file_infos = file_infos};
     } catch (pqxx::broken_connection& e)
     {
         if (reconnect_attempts != max_reconnect_attempts_count_)
@@ -175,7 +182,7 @@ std::expected<std::optional<User>, ServerError> Database::getById(std::uint32_t 
         {
             pqxx::work transaction(connection_);
             // language=SQL
-            pqxx::result result = transaction.exec("SELECT id,login,password,admin,capacity,used_size FROM users WHERE id = $1", pqxx::params(id));
+            pqxx::result result = transaction.exec("SELECT id,login,password_hash,admin,capacity,used_size FROM users WHERE id = $1", pqxx::params(id));
             transaction.commit();
 
             if (result.empty())
@@ -183,7 +190,7 @@ std::expected<std::optional<User>, ServerError> Database::getById(std::uint32_t 
                 return std::nullopt;
             }
 
-            return User{.id = id, .login = result.one_row()["login"].as<std::string>(), .password = result.one_row()["password"].as<std::string>(), .admin = result.one_row()["admin"].as<bool>(), .capacity = result.one_row()["capacity"].as<std::uintmax_t>(), .used_size = result.one_row()["used_size"].as<std::uintmax_t>()};
+            return User{.id = id, .login = result.one_row()["login"].as<std::string>(), .password_hash = {} /*TODO NOT USE*/, .admin = result.one_row()["admin"].as<bool>(), .capacity = result.one_row()["capacity"].as<std::uintmax_t>(), .used_size = result.one_row()["used_size"].as<std::uintmax_t>()};
         } catch (pqxx::broken_connection& e)
         {
             if (reconnect_attempts != max_reconnect_attempts_count_)

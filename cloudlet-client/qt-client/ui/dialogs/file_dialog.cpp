@@ -11,7 +11,16 @@
 #include <cloudlet-client/qt-client/ui/widgets/progress_widget.hpp>
 
 // todo add more info
-FileDialog::FileDialog(std::string filename, std::uintmax_t size, LoadFileUC& load_file_uc, std::function<AddedWidget(std::string filename, std::uintmax_t size)> add_download, QWidget *parent) : load_file_uc_(load_file_uc), filename_(filename), size_(size), add_download_(add_download), QDialog(parent), parent_(parent)
+FileDialog::FileDialog(std::string filename, std::uintmax_t size, LoadFileUC& load_file_uc,
+    std::function<AddedWidget(std::string filename, std::uintmax_t size)> add_download,
+    QPixmap& file_pixmap,
+    QWidget *parent) : load_file_uc_(load_file_uc),
+filename_(filename),
+size_(size),
+add_download_(add_download),
+QDialog(parent),
+parent_(parent),
+file_pixmap_(file_pixmap)
 {
     this->setFixedSize(QSize(300,300));
     m_root_layout = new QVBoxLayout(this);
@@ -20,6 +29,10 @@ FileDialog::FileDialog(std::string filename, std::uintmax_t size, LoadFileUC& lo
     m_top_layout->addStretch();
     m_exit_button = new QPushButton("X",this);
     m_top_layout->addWidget(m_exit_button);
+
+    m_icon_label = new QLabel(this);
+    m_icon_label->setPixmap(file_pixmap_.scaled(m_icon_label->size(), Qt::KeepAspectRatio, Qt::SmoothTransformation));
+    m_icon_label->setAlignment(Qt::AlignCenter);
 
     m_name = new QLabel(filename_.c_str(),this);
     m_name->setAlignment(Qt::AlignCenter);
@@ -32,6 +45,7 @@ FileDialog::FileDialog(std::string filename, std::uintmax_t size, LoadFileUC& lo
     m_download_button = new QPushButton("Download",this);
 
     m_root_layout->addLayout(m_top_layout);
+    m_root_layout->addWidget(m_icon_label);
     m_root_layout->addWidget(m_name);
     m_root_layout->addWidget(m_size);
     m_root_layout->addWidget(m_download_button);

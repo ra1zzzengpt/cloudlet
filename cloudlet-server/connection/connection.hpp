@@ -24,6 +24,9 @@
 #include <cloudlet-server/sockets/epoll_socket.hpp>
 #include <cloudlet-server/storage/storage.hpp>
 
+#include "downloading_file_info.hpp"
+#include "crypto/i_crypto.hpp"
+
 class ConnectionController;
 
 enum class RecvConnectionState
@@ -74,9 +77,9 @@ public:
     [[nodiscard]] std::uint32_t get_account_id();
 
     // Handling current connection state
-    [[nodiscard]] std::expected<void, ServerError> recv(IConnectionControllerGateway& controller, IDatabaseGateway& database, IStorageGateway& storage, ISendQueueGateway& send_queue, EpollSocket& epoll_socket);
+    [[nodiscard]] std::expected<void, ServerError> recv(IConnectionControllerGateway& controller, IDatabaseGateway& database, IStorageGateway& storage, ISendQueueGateway& send_queue, EpollSocket& epoll_socket, ICrypto& crypto);
 
-    [[nodiscard]] std::expected<void, ServerError> send(IConnectionControllerGateway& connection_controller, ISendQueueGateway& send_queue);
+    [[nodiscard]] std::expected<void, ServerError> send(IConnectionControllerGateway& connection_controller, ISendQueueGateway& send_queue, ICrypto& crypto);
 
     void set_account_id(std::uint32_t new_id);
 
@@ -103,9 +106,9 @@ private:
 
     std::expected<void, ServerError> recv_file_payload(std::uint32_t& cursor, std::uint32_t chunk_size);
 
-    std::expected<void, ServerError> recv_process_package(IConnectionControllerGateway& controller, IDatabaseGateway& database, IStorageGateway& storage, ISendQueueGateway& send_queue, EpollSocket& epoll_socket);
+    std::expected<void, ServerError> recv_process_package(IConnectionControllerGateway& controller, IDatabaseGateway& database, IStorageGateway& storage, ISendQueueGateway& send_queue, EpollSocket& epoll_socket, ICrypto& crypto);
 
-    std::expected<void, ServerError> recv_file_process_package(IConnectionControllerGateway& controller, IDatabaseGateway& database, IStorageGateway& storage, ISendQueueGateway& send_queue, EpollSocket& epoll_socket);
+    std::expected<void, ServerError> recv_file_process_package(IConnectionControllerGateway& controller, IDatabaseGateway& database, IStorageGateway& storage, ISendQueueGateway& send_queue, EpollSocket& epoll_socket, ICrypto& crypto);
 
     // send state handlers
     std::expected<void, ServerError> send_initialize(Send& next_send);
@@ -140,7 +143,7 @@ private:
 
     bool send_initialized_;
 
-    std::array<std::byte,8192> base_recv_buffer_;
+    std::array<std::byte,51200> base_recv_buffer_;
     // recv
     PackageType recv_package_type_;
 
@@ -168,8 +171,7 @@ private:
     std::uint64_t recv_payload_bytes_;
     std::vector<std::byte> recv_payload_buffer_;
 
-    std::ofstream ofs_;
-    std::string recv_file_path_;
+    DownloadingFileInfo recv_downloading_file_info_;
 
     // send
     PackageType send_package_type_;
@@ -189,7 +191,7 @@ private:
 
     std::ifstream ifs_;
     std::uint64_t sent_file_payload_bytes_;
-    std::array<std::byte,8192> send_file_buffer_;
+    std::array<std::byte,51200> send_file_buffer_;
     std::size_t send_file_buffer_size_;
     std::size_t sent_file_buffer_bytes_;
 

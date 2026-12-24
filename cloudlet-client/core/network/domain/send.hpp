@@ -30,7 +30,7 @@ struct Send
     static Send create_package(PackageType package_type, std::uint32_t id, std::vector<std::byte> package_header,std::function<void(std::uintmax_t)> runtime_callback = nullptr)
     {
         return Send{
-            .total_length = package_header.size() + sizeof(std::uint32_t) + sizeof(std::uint8_t),
+            .total_length = package_header.size() + sizeof(id) + sizeof(std::uint8_t /* package type */),
             .package_type = package_type,
             .id = id,
             .header_size = static_cast<std::uint32_t>(package_header.size()),
@@ -44,7 +44,7 @@ struct Send
     {
         return Send
         {
-             .total_length = package_header.size() + file_size + sizeof(id) + sizeof(std::uint8_t) + sizeof(std::uint64_t),
+             .total_length = package_header.size() + file_size + sizeof(id) + sizeof(std::uint8_t /* package type */) + sizeof(file_size),
             .package_type = package_type,
             .id = id,
             .header_size = static_cast<std::uint32_t>(package_header.size()),

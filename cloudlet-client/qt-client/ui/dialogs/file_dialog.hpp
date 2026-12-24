@@ -16,7 +16,10 @@ class FileDialog : public QDialog
 {
     Q_OBJECT
 public:
-    explicit FileDialog(std::string filename, std::uintmax_t size, LoadFileUC& load_file_uc, std::function<AddedWidget(std::string filename, std::uintmax_t size)> add_download, QWidget *parent);
+    explicit FileDialog(std::string filename, std::uintmax_t size, LoadFileUC& load_file_uc,
+        std::function<AddedWidget(std::string filename, std::uintmax_t size)> add_download,
+        QPixmap& file_pixmap,
+        QWidget *parent);
 
 private:
     QWidget* parent_;
@@ -26,6 +29,8 @@ private:
     QHBoxLayout* m_top_layout;
     QPushButton* m_exit_button;
 
+    QLabel* m_icon_label;
+    QPixmap& file_pixmap_;
     QLabel* m_name;
     QLabel* m_size;
     QPushButton* m_download_button;

@@ -18,27 +18,27 @@
 #include <cloudlet-protocol/package/package.hpp>
 #include <cloudlet-client/core/network/domain/connection.hpp>
 
+#include "cloudlet-client/core/gateways/i_io_network_gateway.hpp"
+
 // TODO in next update networkController use ONLY network thread
-class NetworkController final : public IAuthGateway
+class IONetworkModule final : public IIONetworkGateway
 {
 public:
-    NetworkController(std::shared_ptr<Connection> connection, IPackagesQueueGateway& requests_queue_gateway, IPackageTracer& package_tracer, ILocalStorageGateway& local_storage_gateway);
+    IONetworkModule(std::shared_ptr<Connection> connection, IPackagesQueueGateway& requests_queue_gateway,
+        IPackageTracer& package_tracer, ILocalStorageGateway& local_storage_gateway,
+        std::function<void(std::string)>& error_callback);
 
-    ~NetworkController();
+    ~IONetworkModule() override;
 
-    NetworkController(NetworkController&) = delete;
-    NetworkController& operator=(NetworkController&) = delete;
+    IONetworkModule(IONetworkModule&) = delete;
+    IONetworkModule& operator=(IONetworkModule&) = delete;
 
-    NetworkController(NetworkController&& other) noexcept;
-    NetworkController& operator=(NetworkController&& other) noexcept;
+    IONetworkModule(IONetworkModule&& other) noexcept;
+    IONetworkModule& operator=(IONetworkModule&& other) noexcept;
 
-    std::expected<void, CoreError> login(std::string login, std::string password, std::function<void(Package)>& callback) override;
+    void start_handle_connection() override;
 
-    std::expected<void, CoreError> registration(std::string login, std::string password, std::function<void(Package)>& callback) override;
-
-    void start_handle_connection();
-
-    void wake_up();
+    void wake_up() override;
 
 private:
     std::shared_ptr<Connection> connection_;
@@ -46,12 +46,11 @@ private:
 
     std::int32_t wake_fd_;
     std::array<pollfd,2> pfd_;
-    std::uint32_t takeNextID();
-    std::int32_t lastRequestID_{0};
     IPackagesQueueGateway& requestQueue_;
     IPackageTracer& packageTracer_;
     ILocalStorageGateway& local_storage_gateway_;
     std::jthread worker_thread_;
+    std::function<void(std::string)>& error_callback_;
 };
 
 #endif //CLOUDLET_NETWORK_CONTROLLER_HPP

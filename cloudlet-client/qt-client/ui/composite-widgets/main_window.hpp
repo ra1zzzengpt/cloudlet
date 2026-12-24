@@ -8,6 +8,7 @@
 #include <QVBoxLayout>
 #include <QLabel>
 #include <QPushButton>
+#include <QPixmap>
 
 #include <cloudlet-client/core/usecases/confirm_config.hpp>
 #include <cloudlet-client/core/usecases/load_file.hpp>
@@ -31,6 +32,8 @@ private:
     // MEMBERS
     QVBoxLayout* m_root_layout;
     QHBoxLayout* m_top_layout;
+    QLabel* m_icon_label;
+    QPixmap m_cloudlet_icon;
     QLabel* m_cloudlet_label;
     QPushButton* m_exit_button;
 

@@ -21,13 +21,13 @@ public:
     Database(Database&& other) noexcept;
     Database& operator=(Database&& other) noexcept;
 
-    std::expected<User, ServerError> addUser(std::string login, std::string password) override;
+    std::expected<User, ServerError> addUser(std::string login, std::vector<std::uint8_t> salt, std::vector<std::uint8_t> password_hash) override;
 
     std::expected<std::optional<User>, ServerError> getByLogin(std::string login) override;
 
     std::expected<FileInfo, ServerError> addFile(std::uint32_t user_id, std::uintmax_t size, std::string path) override;
 
-    std::expected<std::optional<User>, ServerError> getById(std::uint32_t) override;
+    [[deprecated]] std::expected<std::optional<User>, ServerError> getById(std::uint32_t) override;
 
     std::expected<bool, ServerError> hasUserPermissionsToFile(std::uint32_t user_id, std::string path) override;
 private:

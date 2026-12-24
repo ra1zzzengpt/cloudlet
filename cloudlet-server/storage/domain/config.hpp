@@ -25,6 +25,10 @@ struct Config
     std::uint32_t max_events;
     std::string default_storage_path;
 
+    std::size_t output_length;
+    std::uint64_t memory_kib;
+    std::uint32_t iterations;
+
     static Config defaults()
     {
         return Config{
@@ -39,8 +43,11 @@ struct Config
             .database_port = "5432",
             .max_reconnection_attempts = 2,
             .max_events = 256,
-            .default_storage_path = "storage"};
-    };
+            .default_storage_path = "storage",
+            .output_length = 64,
+            .memory_kib = 64 * 1024,
+            .iterations = 1};
+    }
 };
 
 inline void to_json(nlohmann::json& json, const Config& config)
@@ -58,7 +65,10 @@ inline void to_json(nlohmann::json& json, const Config& config)
         {"database_port", config.database_port},
         {"max_reconnection_attempts", config.max_reconnection_attempts},
         {"max_events", config.max_events},
-        {"default_storage_path", config.default_storage_path}
+        {"default_storage_path", config.default_storage_path},
+        {"output_length", config.output_length},
+        {"memory_kib", config.memory_kib},
+        {"iterations", config.iterations},
     };
 }
 
@@ -77,6 +87,9 @@ inline void from_json(const nlohmann::json& json, Config& config)
     config.max_reconnection_attempts = json.at("max_reconnection_attempts").get<std::uint32_t>();
     config.max_events = json.at("max_events").get<std::uint32_t>();
     config.default_storage_path = json.at("default_storage_path").get<std::string>();
+    config.output_length = json.at("output_length").get<std::uint32_t>();
+    config.memory_kib = json.at("memory_kib").get<std::uint64_t>();
+    config.iterations = json.at("iterations").get<std::uint32_t>();
 }
 
 #endif //CLOUDLET_CONFIG_HPP

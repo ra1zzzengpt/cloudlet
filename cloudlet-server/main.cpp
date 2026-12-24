@@ -11,6 +11,8 @@
 #include <cloudlet-server/sockets/epoll_socket.hpp>
 #include <cloudlet-server/handlers/accept.hpp>
 
+#include "crypto/crypto.hpp"
+
 namespace
 {
     void connectChecking(const std::stop_token& stop_token, IConnectionControllerGateway& connection_controller, ISendQueueGateway& send_queue, EpollSocket& epoll_socket)
@@ -33,23 +35,6 @@ namespace
             std::this_thread::sleep_for(std::chrono::seconds(30));
         }
     }
-
-        // config.ip_address  = readLine("Enter ip address: ");
-        // config.port        = static_cast<std::uint16_t>(ask_while_not("Enter port: "));
-        // config.backlog     = static_cast<std::uint32_t>(ask_while_not("Enter backlog: "));
-        //
-        // config.path_to_cert_key    = readLine("Enter path to cert key: ");
-        // config.path_to_private_key = readLine("Enter path to private key: ");
-        //
-        // config.database_username = readLine("Enter database username: ");
-        // config.database_name     = readLine("Enter database name: ");
-        // config.database_password = readLine("Enter database password: ");
-        // config.database_host     = readLine("Enter database host: ");
-        // config.database_port     = readLine("Enter database port: ");
-        //
-        // config.max_reconnection_attempts = static_cast<std::uint32_t>(ask_while_not("Enter max reconnection attempts: "));
-        // config.max_events                = static_cast<std::uint32_t>(ask_while_not("Enter max events: "));
-        // config.default_storage_path      = readLine("Enter default storage path: ");
 
     void print_banner(Config& config)
     {
@@ -95,7 +80,11 @@ namespace
                 << "Storage & TLS:\n"
                 << "  default_storage_path  Path inside the container matching your Compose volume\n"
                 << "  path_to_cert_key      Certificate path inside your Docker volume\n"
-                << "  path_to_private_key   Private key path inside your Docker volume\n";
+                << "  path_to_private_key   Private key path inside your Docker volume\n\n"
+                << "Cryptography:\n"
+                << "  output_length         Argon2ID output hash length\n"
+                << "  memory_kib            Argon2ID memory useful\n"
+                << "  iterations            Argon2ID iteration count\n";
     }
 }
 
@@ -184,6 +173,7 @@ int run_server (int argc, char* argv[])
     ConnectionController connection_controller{};
     Database database{config.value().database_host,config.value().database_port,config.value().database_username,config.value().database_name, config.value().database_password,config.value().max_reconnection_attempts};
     SendQueue send_queue;
+    Crypto crypto{config.value().output_length, config.value().memory_kib, config.value().iterations};
 
     std::jthread connection_checker_thread{connectChecking,std::ref(connection_controller),std::ref(send_queue),std::ref(epoll_socket)};
     connection_checker_thread.detach();
@@ -240,7 +230,7 @@ int run_server (int argc, char* argv[])
 
             if (current_event.events & EPOLLIN)
             {
-                if (auto recved = current_connection->recv(connection_controller,database,storage,send_queue,epoll_socket); !recved.has_value())
+                if (auto recved = current_connection->recv(connection_controller,database,storage,send_queue,epoll_socket,crypto); !recved.has_value())
                 {
                     if (recved.error().type == ErrType::CONNECTION_CLOSED)
                     {
@@ -257,7 +247,7 @@ int run_server (int argc, char* argv[])
             }
             if (current_event.events & EPOLLOUT)
             {
-                if (auto sent = current_connection->send(connection_controller,send_queue); !sent.has_value())
+                if (auto sent = current_connection->send(connection_controller,send_queue,crypto); !sent.has_value())
                 {
                     if (sent.error().type == ErrType::CONNECTION_CLOSED)
                     {

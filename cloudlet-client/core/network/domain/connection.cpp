@@ -28,9 +28,24 @@ Connection::~Connection()
 
 void Connection::reset_recv_state()
 {
-    if (ofs_.is_open())
+    recv_connection_state_ = RecvConnectionState::TOTAL_LENGTH;
+    recv_package_type_ = PackageType::NON_STATE;
+    header_received_bytes_ = 0;
+    recv_id_ = 0;
+    recv_id_buffer_.fill(std::byte{});
+    recv_id_bytes_ = 0;
+    total_length_received_ = 0;
+    total_length_buffer_.fill(std::byte{});
+    total_length_recv_ = 0;
+    recv_payload_bytes_ = 0;
+    recv_payload_buffer_.clear();
+}
+
+void Connection::reset_recv_file_state()
+{
+    if (recv_download_file_info_.get_ofstream().is_open())
     {
-        ofs_.close();
+        recv_download_file_info_.get_ofstream().close();
     }
 
     recv_connection_state_ = RecvConnectionState::TOTAL_LENGTH;
@@ -49,13 +64,30 @@ void Connection::reset_recv_state()
     file_header_buffer_.clear();
     received_file_bytes_ = 0;
     recv_file_payload_size_ = 0;
-    recv_payload_bytes_ = 0;
-    recv_payload_buffer_.clear();
-    recv_file_path_.clear();
+    recv_download_file_info_.get_path().clear();
     file_recv_callback_ = nullptr;
 }
 
 void Connection::reset_send_state()
+{
+    if (ifs_.is_open())
+    {
+        ifs_.close();
+    }
+
+    send_connection_state_ = SendConnectionState::TOTAL_LENGTH;
+    send_initialized_ = false;
+    send_package_type_ = PackageType::NON_STATE;
+    send_total_length_ = 0;
+    send_total_length_buffer_.fill(std::byte{});
+    sent_total_length_bytes_ = 0;
+    send_id_buffer_.fill(std::byte{});
+    sent_id_bytes_ = 0;
+    send_header_buffer_.clear();
+    sent_header_bytes_ = 0;
+}
+
+void Connection::reset_send_file_state()
 {
     if (ifs_.is_open())
     {
@@ -128,7 +160,6 @@ std::expected<void,CoreError> Connection::connect(std::string &path_to_CA_file, 
     // OLD VERSION FOR OPENSSL MUST SSL_set1_ipaddr ONLY FOR GITHUB WORKFLOW 
     SSL_set1_host(ssl, ip_address.c_str());
 
-    std::cout << "TLS connecting..." << std::endl;
     if (SSL_connect(ssl) == -1)
     {
         SSL_free(ssl);
@@ -208,12 +239,9 @@ std::expected<void, CoreError> Connection::send(IPackagesQueueGateway& packages_
         }
         if (send_connection_state_ == SendConnectionState::FILE_PROCESS_PACKAGE)
         {
-            // TODO !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
-            // TODO IF CONNECTION LOST BUT FILE NOT FULLY DOWNLOADED WE MUST DELETE WHIS FILE!!!
-            // TODO !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
             const auto id = packages_queue.get_requests().front().id;
             packages_queue.remove_request_queue(id);
-            reset_send_state();
+            reset_send_file_state();
         }
         if (send_connection_state_ == SendConnectionState::PROCESS_PACKAGE)
         {
@@ -322,7 +350,8 @@ std::expected<void, CoreError> Connection::recv(IPackageTracer& package_tracer, 
             if (recv_connection_state_ == RecvConnectionState::FILE_PROCESS_PACKAGE)
             {
                 Package package = Package::create(recv_package_type_, recv_id_, file_header_buffer_);
-                reset_recv_state();
+                recv_download_file_info_.set_successful(true);
+                reset_recv_file_state();
                 if (auto handled = package_tracer.trace(package); !handled.has_value())
                 {
                     return std::unexpected{handled.error()};
@@ -436,15 +465,15 @@ std::expected<void, CoreError> Connection::recv_file_header(std::uint32_t& curso
             return std::unexpected{parsed.error()};
         } else
         {
-            recv_file_path_ = parsed.value().path;
+            recv_download_file_info_.set_path(parsed.value().path);
         }
-        if (auto opened = storage_controller.open_rw(recv_file_path_); !opened.has_value())
+        if (auto opened = storage_controller.open_rw(recv_download_file_info_.get_path()); !opened.has_value())
         {
             // closing connection because next N bytes will wake up our epoll thread
             return std::unexpected{opened.error()};
         } else
         {
-            ofs_ = std::move(opened.value());
+            recv_download_file_info_.set_ofstream(std::move(opened.value()));
         }
         recv_connection_state_ = recv_file_payload_size_ == 0
             ? RecvConnectionState::FILE_PROCESS_PACKAGE
@@ -457,7 +486,7 @@ std::expected<void, CoreError> Connection::recv_file_header(std::uint32_t& curso
 std::expected<void, CoreError> Connection::recv_file_payload(std::uint32_t& cursor, std::uint32_t chunk_size)
 {
     std::uintmax_t will_written = recv_file_payload_size_ - received_file_bytes_ > chunk_size - cursor ? chunk_size - cursor : recv_file_payload_size_ - received_file_bytes_;
-    ofs_.write(reinterpret_cast<const char *>(&base_recv_buffer_[cursor]),will_written);
+    recv_download_file_info_.get_ofstream().write(reinterpret_cast<const char *>(&base_recv_buffer_[cursor]),will_written);
     received_file_bytes_ += will_written;
     cursor += will_written;
     if (file_recv_callback_ != nullptr)

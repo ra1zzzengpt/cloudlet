@@ -20,6 +20,8 @@
 #include <cloudlet-client/core/gateways/i_packages_queue_gateway.hpp>
 #include <cloudlet-client/core/infrastructure/storage_controller.hpp>
 
+#include "downloading_file_info.hpp"
+
 enum class SendConnectionState
 {
     TOTAL_LENGTH,
@@ -69,12 +71,13 @@ public:
 
 private:
 
-    // todo package recv state and file recv state must be different 
     void reset_recv_state();
+    void reset_recv_file_state();
 
     void reset_send_state();
+    void reset_send_file_state();
 
-    std::array<std::byte,8192> base_recv_buffer_;
+    std::array<std::byte,51200> base_recv_buffer_;
 
     std::uint64_t length_;
     std::array<std::byte,8> length_buffer_{};
@@ -125,8 +128,9 @@ private:
 
     std::expected<void,CoreError> recv_package_payload(std::uint32_t& cursor);
 
-    std::ofstream ofs_;
-    std::string recv_file_path_;
+    //std::ofstream ofs_;
+    //std::string recv_file_path_;
+    DownloadingFileInfo recv_download_file_info_;
     std::function<void(std::uintmax_t)> file_recv_callback_{nullptr};
 
     // send
@@ -157,7 +161,7 @@ private:
 
     std::ifstream ifs_;
     std::uint64_t sent_file_payload_bytes_;
-    std::array<std::byte,8192> send_file_buffer_;
+    std::array<std::byte,51200> send_file_buffer_;
     std::size_t send_file_buffer_size_;
     std::size_t sent_file_buffer_bytes_;
     std::function<void(std::uintmax_t)> file_send_callback_{nullptr};

@@ -15,7 +15,9 @@ struct User
 {
     std::uint32_t id;
     std::string login;
-    std::string password;
+    std::string password_string;
+    std::vector<std::uint8_t> salt;
+    std::vector<std::uint8_t> password_hash;
     bool admin;
     std::uintmax_t capacity;
     std::uintmax_t used_size;
@@ -41,7 +43,8 @@ inline void to_json(nlohmann::json& j, const User& u)
     {
         {"id",u.id},
         {"login", u.login},
-        {"password",u.password},
+        {"salt", u.salt},
+        {"password",u.password_hash},
         {"admin",u.admin},
         {"capacity", u.capacity},
         {"used_size",u.used_size},
@@ -53,7 +56,7 @@ inline void from_json(const nlohmann::json& j, User& u)
 {
     u.id = j.get<std::uint32_t>();
     u.login = j.get<std::string>();
-    u.password = j.get<std::string>();
+    u.password_string = j.get<std::string>();
     u.admin = j.get<bool>();
     u.capacity = j.get<std::uintmax_t>();
     u.used_size = j.get<std::uintmax_t>();

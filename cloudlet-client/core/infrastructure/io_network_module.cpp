@@ -1,16 +1,10 @@
-#include <cloudlet-client/core/infrastructure/network_controller.hpp>
+#include <cloudlet-client/core/infrastructure/io_network_module.hpp>
 
-#include <cstdint>
 #include <iostream>
 #include <thread>
 #include <unistd.h>
-#include <arpa/inet.h>
 #include <netinet/in.h>
-#include <nlohmann/json_fwd.hpp>
 #include <openssl/ssl.h>
-#include <sys/socket.h>
-#include <nlohmann/json.hpp>
-
 #include <cloudlet-protocol/utils/bytes_cast.hpp>
 #include <cloudlet-client/core/network/domain/connection.hpp>
 #include <sys/eventfd.h>
@@ -21,19 +15,21 @@ namespace
     constexpr std::int32_t WAIT_SOCKET = 1;
 }
 
-NetworkController::NetworkController(
+IONetworkModule::IONetworkModule(
     std::shared_ptr<Connection> connection,
     IPackagesQueueGateway &requests_queue_gateway,
     IPackageTracer& package_tracer,
-    ILocalStorageGateway& local_storage_gateway) :
+    ILocalStorageGateway& local_storage_gateway,
+    std::function<void(std::string)>& error_callback) :
     connection_(connection),
     requestQueue_(requests_queue_gateway),
     packageTracer_(package_tracer),
     local_storage_gateway_(local_storage_gateway),
-    wake_fd_(eventfd(0,EFD_NONBLOCK | EFD_CLOEXEC))
+    wake_fd_(eventfd(0,EFD_NONBLOCK | EFD_CLOEXEC)),
+    error_callback_(error_callback)
 {}
 
-NetworkController::~NetworkController()
+IONetworkModule::~IONetworkModule()
 {
     if (worker_thread_.joinable())
     {
@@ -43,75 +39,33 @@ NetworkController::~NetworkController()
     }
 }
 
-NetworkController::NetworkController(NetworkController&& other) noexcept : requestQueue_(other.requestQueue_), packageTracer_(other.packageTracer_), local_storage_gateway_(other.local_storage_gateway_)
+IONetworkModule::IONetworkModule(IONetworkModule&& other) noexcept :
+requestQueue_(other.requestQueue_),
+packageTracer_(other.packageTracer_),
+local_storage_gateway_(other.local_storage_gateway_),
+error_callback_(other.error_callback_)
 {
     connection_ = std::move(other.connection_);
-    lastRequestID_ = other.lastRequestID_;
     pfd_ = std::move(other.pfd_);
     wake_fd_ = std::move(other.wake_fd_);
 }
 
-NetworkController& NetworkController::operator=(NetworkController &&other) noexcept
+IONetworkModule& IONetworkModule::operator=(IONetworkModule &&other) noexcept
 {
     if (&other != this)
     {
         connection_ = std::move(other.connection_);
         requestQueue_ = std::move(other.requestQueue_);
-        lastRequestID_ = other.lastRequestID_;
         packageTracer_ = std::move(other.packageTracer_);
         pfd_ = std::move(other.pfd_);
         wake_fd_ = std::move(wake_fd_);
+        error_callback_ = std::move(other.error_callback_);
     }
     return *this;
 }
 
-std::expected<void, CoreError> NetworkController::login(std::string login, std::string password, std::function<void(Package)>& callback)
-{
-    nlohmann::json json;
-    json["login"] = login;
-    json["password"] = password;
-    std::string payload = json.dump();
-
-    std::uint32_t id = requestQueue_.get_next_request_id();
-
-    Send send = Send::create_package(PackageType::LOGIN,id,stringToBytes(payload));
-
-    requestQueue_.add_response_queue(id,callback);
-    requestQueue_.add_request_queue(std::move(send));
-
-    // if (auto recv = recvFrame(ssl_); !recv.has_value())
-    // {
-    //     if (auto parse = decode_package(recv.value()); !parse.has_value())
-    //     {
-    //
-    //     }
-    // }
-
-    return {};
-}
-
-std::expected<void, CoreError> NetworkController::registration(std::string login, std::string password, std::function<void(Package)>& callback)
-{
-    nlohmann::json json;
-    json["login"] = login;
-    json["password"] = password;
-    std::string payload = json.dump();
-    std::uint32_t id = requestQueue_.get_next_request_id();
-    Send send = Send::create_package(PackageType::REGISTER,id,stringToBytes(payload));
-
-    requestQueue_.add_response_queue(id,callback);
-    requestQueue_.add_request_queue(std::move(send));
-
-    return {};
-}
-
-std::uint32_t NetworkController::takeNextID()
-{
-    return ++lastRequestID_;
-}
-
 // THROWS EXCEPTION IF CONNECTION WAS CLOSED
-void NetworkController::start_handle_connection()
+void IONetworkModule::start_handle_connection()
 {
     worker_thread_ = std::jthread
     {
@@ -151,7 +105,11 @@ void NetworkController::start_handle_connection()
                         {
                             if (received.error().type == CoreErrorType::CONNECTION_CLOSED)
                             {
-                                throw CoreError::create(received.error().type, received.error().message);
+                                if (error_callback_ != nullptr)
+                                {
+                                    error_callback_(received.error().message);
+                                    return;
+                                }
                             }
                         }
                     }
@@ -161,7 +119,11 @@ void NetworkController::start_handle_connection()
                         if (auto sent = connection_->send(requestQueue_); !sent.has_value()
                             && (sent.error().type == CoreErrorType::CONNECTION_CLOSED || sent.error().type == CoreErrorType::SEND_ERROR))
                         {
-                            throw CoreError::create(sent.error().type, sent.error().message);
+                            if (error_callback_ != nullptr)
+                            {
+                                error_callback_(sent.error().message);
+                                return;
+                            }
                         }
                     }
 
@@ -173,20 +135,27 @@ void NetworkController::start_handle_connection()
                             if (auto sent = connection_->send(requestQueue_); !sent.has_value()
                                 && (sent.error().type == CoreErrorType::CONNECTION_CLOSED || sent.error().type == CoreErrorType::RECV_ERROR))
                             {
-                                throw CoreError::create(sent.error().type, sent.error().message);
+                                if (error_callback_ != nullptr)
+                                {
+                                    error_callback_(sent.error().message);
+                                    return;
+                                }
                             }
                         }
                     }
                 }
             } catch (CoreError& e)
             {
-                std::cerr << e.message << std::endl;
+                if (error_callback_ != nullptr)
+                {
+                    error_callback_(e.message);
+                }
             }
         }
     };
 }
 
-void NetworkController::wake_up()
+void IONetworkModule::wake_up()
 {
     std::uint64_t value = 1;
     // can't be -1

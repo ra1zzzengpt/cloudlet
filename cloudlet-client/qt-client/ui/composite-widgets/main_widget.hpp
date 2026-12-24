@@ -68,6 +68,10 @@ private:
     std::uintmax_t capacity_;
     std::uintmax_t used_size_;
     std::vector<FileInfo> file_infos_;
+    QPixmap file_pixmap_{":/icons/file.png"};
+    QIcon user_icon_{":/icons/user.png"};
+    QIcon select_icon_{":/icons/select.png"};
+    QIcon upload_icon_{":/icons/arrow_up.png"};
 
     void add_new_files();
 };

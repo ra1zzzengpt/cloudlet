@@ -19,8 +19,8 @@ add_library(cloudlet-client-core
         gateways/i_filesystem_gateway.hpp
         infrastructure/storage_controller.cpp
         infrastructure/storage_controller.hpp
-        infrastructure/network_controller.cpp
-        infrastructure/network_controller.hpp
+        infrastructure/io_network_module.cpp
+        infrastructure/io_network_module.hpp
         infrastructure/logs_controller.cpp
         infrastructure/logs_controller.hpp
         network/domain/socket.cpp
@@ -49,6 +49,11 @@ add_library(cloudlet-client-core
         utils/unit_scaling.hpp
         parsers/response_parser.cpp
         parsers/response_parser.hpp
+        infrastructure/auth_module.cpp
+        infrastructure/auth_module.hpp
+        gateways/i_io_network_gateway.hpp
+        network/domain/downloading_file_info.cpp
+        network/domain/downloading_file_info.hpp
 )
 
 target_link_libraries(cloudlet-client-core
