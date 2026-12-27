@@ -3,362 +3,82 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="theme-color" content="#030407" />
+    <meta name="theme-color" content="#0a0a0a" />
     <title>Cloudlet — Self-hosted file storage</title>
-    <meta
-      name="description"
-      content="Turn a Linux server into personal file storage for your team. Explore Cloudlet’s Qt desktop client, C++ server and open-source code."
-    />
-    <link rel="icon" href="assets/cloudlet-mark.png" />
+    <meta name="description" content="Store files on your own Linux server and access them from a native Qt desktop app. Cloudlet is free and open source." />
+    <link rel="icon" href="assets/mark.svg" />
     <link rel="preload" href="assets/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="stylesheet" href="style.css" />
     <script src="app.js" defer></script>
   </head>
   <body>
-    <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-      <symbol id="i-gh" viewBox="0 0 24 24">
-        <path
-          fill="currentColor"
-          stroke="none"
-          d="M12 .3a12 12 0 0 0-3.79 23.39c.6.11.82-.26.82-.58v-2.23c-3.34.73-4.04-1.41-4.04-1.41-.54-1.39-1.33-1.76-1.33-1.76-1.09-.74.08-.73.08-.73 1.2.09 1.83 1.24 1.83 1.24 1.07 1.84 2.81 1.31 3.5 1 .11-.78.42-1.31.76-1.61-2.66-.3-5.47-1.33-5.47-5.93 0-1.31.47-2.38 1.24-3.22-.12-.3-.54-1.52.12-3.18 0 0 1.01-.32 3.3 1.23A11.5 11.5 0 0 1 12 6.1c1.02 0 2.04.14 3 .41 2.29-1.55 3.3-1.23 3.3-1.23.66 1.66.24 2.88.12 3.18a4.63 4.63 0 0 1 1.24 3.22c0 4.61-2.81 5.62-5.49 5.92.43.37.82 1.1.82 2.22v3.29c0 .32.22.69.82.58A12 12 0 0 0 12 .3Z"
-        />
+    <svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" style="position:absolute" aria-hidden="true">
+      <symbol id="external" viewBox="0 0 24 24">
+        <path d="M5 19 19 5M6 5h13v13" />
       </symbol>
-      <symbol id="i-menu" viewBox="0 0 24 24">
-        <path d="M4 5h16" />
-        <path d="M4 12h16" />
-        <path d="M4 19h16" />
+      <symbol id="down" viewBox="0 0 24 24">
+        <path d="M12 3v18m-7-7 7 7 7-7" />
       </symbol>
-      <symbol id="i-x" viewBox="0 0 24 24">
-        <path d="M18 6 6 18" />
-        <path d="m6 6 12 12" />
-      </symbol>
-      <symbol id="i-arrow-up-right" viewBox="0 0 24 24">
-        <path d="M7 7h10v10" />
-        <path d="M7 17 17 7" />
-      </symbol>
-      <symbol id="i-arrow-down" viewBox="0 0 24 24">
-        <path d="M12 5v14" />
-        <path d="m19 12-7 7-7-7" />
-      </symbol>
-      <symbol id="i-arrow-up" viewBox="0 0 24 24">
-        <path d="m5 12 7-7 7 7" />
-        <path d="M12 19V5" />
-      </symbol>
-      <symbol id="i-server" viewBox="0 0 24 24">
-        <rect width="20" height="8" x="2" y="2" rx="2" ry="2" />
-        <rect width="20" height="8" x="2" y="14" rx="2" ry="2" />
-        <line x1="6" x2="6.01" y1="6" y2="6" />
-        <line x1="6" x2="6.01" y1="18" y2="18" />
-      </symbol>
-      <symbol id="i-hard-drive" viewBox="0 0 24 24">
-        <path d="M10 16h.01" />
-        <path
-          d="M2.212 11.577a2 2 0 0 0-.212.896V18a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-5.527a2 2 0 0 0-.212-.896L18.55 5.11A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"
-        />
-        <path d="M21.946 12.013H2.054" />
-        <path d="M6 16h.01" />
-      </symbol>
-      <symbol id="i-users" viewBox="0 0 24 24">
-        <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
-        <path d="M16 3.128a4 4 0 0 1 0 7.744" />
-        <path d="M22 21v-2a4 4 0 0 0-3-3.87" />
-        <circle cx="9" cy="7" r="4" />
-      </symbol>
-      <symbol id="i-monitor-up" viewBox="0 0 24 24">
-        <path d="m9 10 3-3 3 3" />
-        <path d="M12 13V7" />
-        <rect width="20" height="14" x="2" y="3" rx="2" />
-        <path d="M12 17v4" />
-        <path d="M8 21h8" />
-      </symbol>
-      <symbol id="i-network" viewBox="0 0 24 24">
-        <rect x="16" y="16" width="6" height="6" rx="1" />
-        <rect x="2" y="16" width="6" height="6" rx="1" />
-        <rect x="9" y="2" width="6" height="6" rx="1" />
-        <path d="M5 16v-3a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v3" />
-        <path d="M12 12V8" />
-      </symbol>
-      <symbol id="i-cpu" viewBox="0 0 24 24">
-        <path d="M12 20v2" />
-        <path d="M12 2v2" />
-        <path d="M17 20v2" />
-        <path d="M17 2v2" />
-        <path d="M2 12h2" />
-        <path d="M2 17h2" />
-        <path d="M2 7h2" />
-        <path d="M20 12h2" />
-        <path d="M20 17h2" />
-        <path d="M20 7h2" />
-        <path d="M7 20v2" />
-        <path d="M7 2v2" />
-        <rect x="4" y="4" width="16" height="16" rx="2" />
-        <rect x="8" y="8" width="8" height="8" rx="1" />
-      </symbol>
-      <symbol id="i-database" viewBox="0 0 24 24">
-        <ellipse cx="12" cy="5" rx="9" ry="3" />
-        <path d="M3 5v14a9 3 0 0 0 18 0V5" />
-        <path d="M3 12a9 3 0 0 0 18 0" />
-      </symbol>
-      <symbol id="i-timer" viewBox="0 0 24 24">
-        <line x1="10" x2="14" y1="2" y2="2" />
-        <line x1="12" x2="15" y1="14" y2="11" />
-        <circle cx="12" cy="14" r="8" />
-      </symbol>
-      <symbol id="i-file-key-2" viewBox="0 0 24 24">
-        <path d="M14 2v5a1 1 0 0 0 1 1h5" />
-        <path d="M4 12v6" />
-        <path d="M4 14h2" />
-        <path
-          d="M9.65 22H18a2 2 0 0 0 2-2V8a2.4 2.4 0 0 0-.706-1.706l-3.588-3.588A2.4 2.4 0 0 0 14 2H6a2 2 0 0 0-2 2v4"
-        />
-        <circle cx="4" cy="20" r="2" />
-      </symbol>
-      <symbol id="i-chevron-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6" /></symbol>
-      <symbol id="i-arrow-right" viewBox="0 0 24 24">
-        <path d="M5 12h14" />
-        <path d="m12 5 7 7-7 7" />
-      </symbol>
-      <symbol id="i-code-xml" viewBox="0 0 24 24">
-        <path d="m18 16 4-4-4-4" />
-        <path d="m6 8-4 4 4 4" />
-        <path d="m14.5 4-5 16" />
+      <symbol id="expand" viewBox="0 0 24 24">
+        <path d="M14 4h6v6m0-6-6 6M4 14v6h6m-6 0 6-6" />
       </symbol>
     </svg>
-    <header class="header">
-      <div class="bar">
-        <a class="brand" href="#overview"
-          ><img src="assets/cloudlet-mark.png" width="48" height="29" alt="" />Cloudlet</a
-        >
-        <nav id="nav" aria-label="Main navigation">
-          <a href="#overview" aria-current="location">Overview</a>
-          <a href="#features">Features</a>
-          <a href="#architecture">Architecture</a>
-          <a href="#roadmap">Roadmap</a>
-        </nav>
-        <a class="github" href="https://github.com/ra1zzzengpt/cloudlet" target="_blank" rel="noopener"
-          ><svg><use href="#i-gh" /></svg>GitHub<svg><use href="#i-arrow-up-right" /></svg
-        ></a>
-        <button id="toggle" aria-label="Toggle navigation" aria-expanded="false" aria-controls="nav">
-          <svg><use href="#i-menu" /></svg>
-        </button>
-      </div>
+    <header id="overview">
+      <a class="brand" href="#overview"><img src="assets/mark.svg" width="44" height="25" alt="" />Cloudlet</a>
+      <nav aria-label="Main navigation">
+        <a href="#desktop">Desktop app</a>
+        <a href="#setup">Setup</a>
+        <a href="https://github.com/ra1zzzengpt/cloudlet">GitHub <svg aria-hidden="true"><use href="#external" /></svg></a>
+      </nav>
     </header>
     <main>
-      <section class="hero" id="overview" aria-labelledby="title">
-        <div class="dust" aria-hidden="true"></div>
-        <div class="lockup">
-          <img src="assets/hero-mark.svg" width="229" height="130" alt="" />
-          <h1 id="title">Cloudlet<span class="letter-trace" aria-hidden="true">Cloudlet</span></h1>
+      <section class="intro" aria-labelledby="title">
+        <div>
+          <h1 id="title">Self-hosted<br />file storage.</h1>
+          <p>Cloudlet is an open-source desktop app and server. Keep files on your own Linux machine and give each user a private library.</p>
+          <div class="actions">
+            <a class="button" href="#setup">Get started <svg aria-hidden="true"><use href="#down" /></svg></a>
+            <span>v0.1.0</span>
+          </div>
         </div>
-        <p class="eyebrow">Self-hosted file storage</p>
-        <div class="machine" aria-hidden="true">
-          <picture>
-            <source media="(max-width: 700px)" srcset="assets/tower-mobile.webp" width="2400" height="1400" />
-            <img src="assets/tower.webp" alt="" fetchpriority="high" width="4320" height="1400" />
-          </picture>
-          <div class="activity"><i></i><i></i><i></i><i></i><i></i></div>
-        </div>
-        <a class="scroll" href="#features"
-          ><span
-            ><svg><use href="#i-arrow-down" /></svg></span
-          >Scroll to explore</a
-        >
+        <img class="server-rack" src="assets/server-rack.webp" alt="" width="1040" height="1150" fetchpriority="high" />
       </section>
 
-      <section class="wrap features" id="features">
-        <div class="lead">
-          <p class="label">Features</p>
-          <h2>Your files.<br /><em>Your server.</em></h2>
-          <p>
-            Cloudlet is an open-source file store for small teams. Run the C++ server on your own Linux
-            machine and connect with the Qt desktop app. You choose where the files live and how much space
-            each person gets.
-          </p>
-          <button hidden class="release-link" id="show-release" aria-haspopup="dialog" aria-controls="release">
-            <span>v0.1.0</span> What’s new <svg><use href="#i-arrow-up-right" /></svg>
-          </button>
-          <dialog id="release" aria-labelledby="release-title">
-            <form method="dialog">
-              <button aria-label="Close release notes" autofocus><svg><use href="#i-x" /></svg></button>
-            </form>
-            <p class="label">Release notes</p>
-            <h2 id="release-title">Cloudlet <em>v0.1.0</em></h2>
-            <article>
-              <svg><use href="#i-file-key-2" /></svg>
-              <div>
-                <h3>Account security</h3>
-                <p>The server now stores a salted Argon2id hash for each password instead of the password itself.</p>
-              </div>
-            </article>
-            <article>
-              <svg><use href="#i-hard-drive" /></svg>
-              <div>
-                <h3>Interrupted transfers</h3>
-                <p>If a connection drops, the receiving side removes the unfinished file. Start a new transfer to try again.</p>
-              </div>
-            </article>
-            <article>
-              <svg><use href="#i-monitor-up" /></svg>
-              <div>
-                <h3>Desktop updates</h3>
-                <p>The Qt client has a new dark theme and shows connection errors in the app.</p>
-              </div>
-            </article>
-            <p class="release-note">For local testing only. Run the server on Linux with PostgreSQL and OpenSSL 3.2 or newer.</p>
-          </dialog>
+      <section id="desktop" aria-labelledby="desktop-title">
+        <div class="description">
+          <h2 id="desktop-title">Desktop app</h2>
+          <p>Use the native Qt&nbsp;6 app to browse your files, check available space and track uploads and downloads.</p>
+          <div class="views" role="group" aria-label="Choose a screenshot" hidden>
+            <button type="button" aria-pressed="true" data-image="workspace" data-alt="Cloudlet file library with storage quota and two active transfers">File library</button>
+            <button type="button" aria-pressed="false" data-image="connect" data-alt="Connection settings with server address, port and CA certificate">Server settings</button>
+            <button type="button" aria-pressed="false" data-image="sign-in" data-alt="Cloudlet sign-in and registration form">Sign in</button>
+          </div>
         </div>
-        <div class="details">
-          <article>
-            <svg><use href="#i-users" /></svg>
-            <div>
-              <h3>Personal libraries</h3>
-              <p>Each member signs in to their own library and can see how much storage they have left.</p>
-            </div>
-          </article>
-          <article>
-            <svg><use href="#i-hard-drive" /></svg>
-            <div>
-              <h3>Storage quotas</h3>
-              <p>
-                Set a limit for each account. The server checks available space before accepting an upload.
-              </p>
-            </div>
-          </article>
-          <article>
-            <svg><use href="#i-monitor-up" /></svg>
-            <div>
-              <h3>Native desktop app</h3>
-              <p>
-                Browse files, upload or download them, and follow transfer progress in the Qt desktop client.
-              </p>
-            </div>
-          </article>
-        </div>
+        <a class="preview" href="assets/workspace.png" aria-label="Enlarge desktop screenshot">
+          <img src="assets/workspace.png" width="1760" height="980" alt="Cloudlet file library with storage quota and two active transfers" />
+          <svg aria-hidden="true"><use href="#expand" /></svg>
+        </a>
+        <dialog aria-label="Desktop screenshot">
+          <form method="dialog"><button type="submit" aria-label="Close screenshot" autofocus><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m4 4 16 16M20 4 4 20" /></svg></button></form>
+          <img alt="" />
+        </dialog>
       </section>
 
-      <div class="switch" aria-hidden="true">
-        <img loading="lazy" src="assets/switch.webp" width="3000" height="926" alt="" />
-      </div>
-
-      <section class="architecture wrap" id="architecture" aria-labelledby="architecture-title">
-        <p class="label">Architecture</p>
-        <h2 id="architecture-title">Inside <em>Cloudlet.</em></h2>
-        <p>Files travel over TLS to your server. It stores them on disk and saves their metadata in PostgreSQL.</p>
-        <div class="network">
-          <div class="connections">
-            <span>
-              <svg viewBox="0 0 24 24" aria-hidden="true">
-                <rect x="5" y="10" width="14" height="11" rx="2" />
-                <path d="M8 10V7a4 4 0 0 1 8 0v3m-4 5v2" />
-              </svg>
-              TLS
-            </span>
-            <span>SQL</span>
-          </div>
-          <svg class="diagram" viewBox="0 0 960 164" aria-hidden="true">
-            <image href="assets/network.webp" width="960" height="164" />
-            <defs>
-              <!-- Follow the two visible stretches of cable between the plugs. -->
-              <path id="data-wire" pathLength="100"
-                d="M250 76 C278 76 287 90 326 90 S374 76 399 76 M561 76 C586 76 595 90 634 90 S682 76 710 76" />
-            </defs>
-            <g class="packets" stroke-width="4">
-              <use href="#data-wire" />
-              <use href="#data-wire" transform="translate(960 0) scale(-1 1)" />
-            </g>
-          </svg>
-          <div class="nodes">
-            <h3>Desktop app<small>Qt 6</small></h3>
-            <h3>Server<small>Linux · C++23</small></h3>
-            <h3>Database<small>PostgreSQL</small></h3>
-          </div>
-          <div class="frame-layout">
-            <span class="frame-title">
-              <svg viewBox="0 0 24 24" aria-hidden="true">
-                <path d="M12 2 2 7.5v10L12 23l10-5.5v-10zM2 7.5 12 13l10-5.5M12 13v10M7 5l10 5.3" />
-              </svg>
-              Upload frame
-            </span>
-            <span class="frame-fields"><span>Request ID</span><span>Metadata</span><span>File bytes</span></span>
-          </div>
-          <div class="legend">
-            <span>Request <svg><use href="#i-arrow-right" /></svg></span>
-            <span><svg><use href="#i-arrow-right" /></svg> Response</span>
-            <button hidden id="packet-toggle" aria-label="Pause packets">
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14M16 5v14" /></svg>
-            </button>
-          </div>
+      <section id="setup" aria-labelledby="setup-title">
+        <div>
+          <h2 id="setup-title">Setup</h2>
+          <p>Run the server with Docker Compose or build it on Linux with PostgreSQL and OpenSSL. This version is for testing on a private network.</p>
         </div>
-      </section>
-
-      <section class="roadmap" id="roadmap" aria-labelledby="roadmap-title">
-        <div class="roadmap-stage wrap">
-          <div class="roadmap-guide">
-            <p class="label">Roadmap</p>
-            <h2 id="roadmap-title">What’s <em>next.</em></h2>
-            <div class="module-controls" role="group" aria-label="Select a roadmap module"></div>
-            <p class="module-hint"><svg><use href="#i-arrow-down" /></svg> Scroll to switch modules</p>
-          </div>
-          <div class="rack-frame">
-            <div class="rack">
-              <div class="bay" id="sharing">
-                <div class="drawer">
-                  <div class="module">
-                    <p class="module-tag"><svg><use href="#i-file-key-2" /></svg> Next up</p>
-                    <h3>Guest sharing</h3>
-                    <p>Share one file with someone who doesn’t have an account. Set a time limit, a download limit, or both.</p>
-                  </div>
-                </div>
-              </div>
-              <div class="bay" id="sessions">
-                <div class="drawer">
-                  <div class="module">
-                    <p class="module-tag"><svg><use href="#i-timer" /></svg> Planned</p>
-                    <h3>Session tokens</h3>
-                    <p>Stay signed in on your desktop using a session token instead of saving your password on the device.</p>
-                  </div>
-                </div>
-              </div>
-              <div class="bay" id="cli">
-                <div class="drawer">
-                  <div class="module">
-                    <p class="module-tag"><svg><use href="#i-code-xml" /></svg> Planned</p>
-                    <h3>Command line</h3>
-                    <p>Transfer files from a terminal without opening the desktop app. Use the CLI to automate uploads in scripts.</p>
-                  </div>
-                </div>
-              </div>
-              <div class="bay" id="telegram">
-                <div class="drawer">
-                  <div class="module">
-                    <p class="module-tag"><svg><use href="#i-network" /></svg> Planned</p>
-                    <h3>Telegram bot</h3>
-                    <p>Send a file to the Cloudlet bot in Telegram to save it in your library, then open it on your desktop.</p>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
+        <div class="guides">
+          <a href="https://github.com/ra1zzzengpt/cloudlet#deploy-the-server">Deploy the server <svg aria-hidden="true"><use href="#external" /></svg></a>
+          <a href="https://github.com/ra1zzzengpt/cloudlet#launch-the-desktop-app">Build the desktop app <svg aria-hidden="true"><use href="#external" /></svg></a>
         </div>
-      </section>
-      <section class="final">
-        <svg class="gitmark"><use href="#i-gh" /></svg>
-        <h2>Build it <em>with us.</em></h2>
-        <p>Explore the source, try a local build, or contribute to Cloudlet.</p>
-        <a class="github" href="https://github.com/ra1zzzengpt/cloudlet" target="_blank" rel="noopener"
-          >View on GitHub<svg><use href="#i-arrow-up-right" /></svg
-        ></a>
-        <small>In development · Local testing only<br />Repository access may require an invitation.</small>
       </section>
     </main>
-    <footer class="bar">
-      <a class="brand" href="#overview"
-        ><img src="assets/cloudlet-mark.png" width="48" height="29" alt="" />Cloudlet</a
-      >
-      <a href="assets/GPL-2.0.txt">GNU GPL v2.0</a>
-      <a href="#overview"
-        >Back to top <svg><use href="#i-arrow-up" /></svg
-      ></a>
+    <footer>
+      <a href="#overview"><img src="assets/mark.svg" width="28" height="16" alt="" />Cloudlet</a>
+      <a href="assets/GPL-2.0.txt">GPL-2.0</a>
+      <a href="https://github.com/ra1zzzengpt/cloudlet/issues">Issues <svg aria-hidden="true"><use href="#external" /></svg></a>
     </footer>
   </body>
 </html>
