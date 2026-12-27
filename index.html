@@ -170,9 +170,42 @@
           <p class="label">Features</p>
           <h2>Your files.<br /><em>Your server.</em></h2>
           <p>
-            Cloudlet turns a Linux machine into file storage for your team. You choose where the files live
-            and how much space each person gets.
+            Cloudlet is an open-source file store for small teams. Run the C++ server on your own Linux
+            machine and connect with the Qt desktop app. You choose where the files live and how much space
+            each person gets.
           </p>
+          <button hidden class="release-link" id="show-release" aria-haspopup="dialog" aria-controls="release">
+            <span>v0.1.0</span> What’s new <svg><use href="#i-arrow-up-right" /></svg>
+          </button>
+          <dialog id="release" aria-labelledby="release-title">
+            <form method="dialog">
+              <button aria-label="Close release notes" autofocus><svg><use href="#i-x" /></svg></button>
+            </form>
+            <p class="label">Release notes</p>
+            <h2 id="release-title">Cloudlet <em>v0.1.0</em></h2>
+            <article>
+              <svg><use href="#i-file-key-2" /></svg>
+              <div>
+                <h3>Account security</h3>
+                <p>The server now stores a salted Argon2id hash for each password instead of the password itself.</p>
+              </div>
+            </article>
+            <article>
+              <svg><use href="#i-hard-drive" /></svg>
+              <div>
+                <h3>Interrupted transfers</h3>
+                <p>If a connection drops, the receiving side removes the unfinished file. Start a new transfer to try again.</p>
+              </div>
+            </article>
+            <article>
+              <svg><use href="#i-monitor-up" /></svg>
+              <div>
+                <h3>Desktop updates</h3>
+                <p>The Qt client has a new dark theme and shows connection errors in the app.</p>
+              </div>
+            </article>
+            <p class="release-note">For local testing only. Run the server on Linux with PostgreSQL and OpenSSL 3.2 or newer.</p>
+          </dialog>
         </div>
         <div class="details">
           <article>
@@ -207,75 +240,105 @@
         <img loading="lazy" src="assets/switch.webp" width="3000" height="926" alt="" />
       </div>
 
-      <section class="wrap architecture" id="architecture">
+      <section class="architecture wrap" id="architecture" aria-labelledby="architecture-title">
         <p class="label">Architecture</p>
-        <h2>Inside <em>Cloudlet.</em></h2>
-        <p>Follow a file from the desktop to disk.</p>
-        <div class="pipeline">
-          <details open name="stage">
-            <summary>
-              <span>01</span><svg><use href="#i-monitor-up" /></svg>Desktop client<small>Qt 6</small
-              ><svg><use href="#i-chevron-down" /></svg>
-            </summary>
-            <p>
-              Pick a file in the desktop app. The Qt interface hands it to a separate C++ core that manages
-              the connection and reports progress as the file moves.
-            </p>
-          </details>
-          <details name="stage">
-            <summary>
-              <span>02</span><svg><use href="#i-network" /></svg>Transfer protocol<small>TLS / OpenSSL</small
-              ><svg><use href="#i-chevron-down" /></svg>
-            </summary>
-            <p>
-              The client sends file metadata and raw bytes in a binary frame over TLS. A request ID connects
-              each response to the operation that started it.
-            </p>
-          </details>
-          <details name="stage">
-            <summary>
-              <span>03</span><svg><use href="#i-cpu" /></svg>Linux server<small>C++23 / epoll</small
-              ><svg><use href="#i-chevron-down" /></svg>
-            </summary>
-            <p>
-              The server uses Linux epoll to handle socket events. Once the upload passes the quota check, the
-              server writes it to disk in 8 KiB chunks.
-            </p>
-          </details>
-          <details name="stage">
-            <summary>
-              <span>04</span><svg><use href="#i-database" /></svg>File records<small>PostgreSQL</small
-              ><svg><use href="#i-chevron-down" /></svg>
-            </summary>
-            <p>
-              One database transaction records the file and updates the owner’s storage usage. The client then
-              refreshes the library and quota display.
-            </p>
-          </details>
+        <h2 id="architecture-title">Inside <em>Cloudlet.</em></h2>
+        <p>Files travel over TLS to your server. It stores them on disk and saves their metadata in PostgreSQL.</p>
+        <div class="network">
+          <div class="connections">
+            <span>
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <rect x="5" y="10" width="14" height="11" rx="2" />
+                <path d="M8 10V7a4 4 0 0 1 8 0v3m-4 5v2" />
+              </svg>
+              TLS
+            </span>
+            <span>SQL</span>
+          </div>
+          <svg class="diagram" viewBox="0 0 960 164" aria-hidden="true">
+            <image href="assets/network.webp" width="960" height="164" />
+            <defs>
+              <!-- Follow the two visible stretches of cable between the plugs. -->
+              <path id="data-wire" pathLength="100"
+                d="M250 76 C278 76 287 90 326 90 S374 76 399 76 M561 76 C586 76 595 90 634 90 S682 76 710 76" />
+            </defs>
+            <g class="packets" stroke-width="4">
+              <use href="#data-wire" />
+              <use href="#data-wire" transform="translate(960 0) scale(-1 1)" />
+            </g>
+          </svg>
+          <div class="nodes">
+            <h3>Desktop app<small>Qt 6</small></h3>
+            <h3>Server<small>Linux · C++23</small></h3>
+            <h3>Database<small>PostgreSQL</small></h3>
+          </div>
+          <div class="frame-layout">
+            <span class="frame-title">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M12 2 2 7.5v10L12 23l10-5.5v-10zM2 7.5 12 13l10-5.5M12 13v10M7 5l10 5.3" />
+              </svg>
+              Upload frame
+            </span>
+            <span class="frame-fields"><span>Request ID</span><span>Metadata</span><span>File bytes</span></span>
+          </div>
+          <div class="legend">
+            <span>Request <svg><use href="#i-arrow-right" /></svg></span>
+            <span><svg><use href="#i-arrow-right" /></svg> Response</span>
+            <button hidden id="packet-toggle" aria-label="Pause packets">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14M16 5v14" /></svg>
+            </button>
+          </div>
         </div>
       </section>
 
-      <section class="wrap roadmap" id="roadmap">
-        <div class="lead">
-          <p class="label">Roadmap</p>
-          <h2>Next up:<br /><em>guest sharing.</em></h2>
-          <p>The next milestone is sharing a single file with someone who doesn’t have a Cloudlet account.</p>
-        </div>
-        <div class="details">
-          <article>
-            <svg><use href="#i-timer" /></svg>
-            <div>
-              <h3>Time limits</h3>
-              <p>Give a guest a download token that expires after a set time, like 24 hours.</p>
+      <section class="roadmap" id="roadmap" aria-labelledby="roadmap-title">
+        <div class="roadmap-stage wrap">
+          <div class="roadmap-guide">
+            <p class="label">Roadmap</p>
+            <h2 id="roadmap-title">What’s <em>next.</em></h2>
+            <div class="module-controls" role="group" aria-label="Select a roadmap module"></div>
+            <p class="module-hint"><svg><use href="#i-arrow-down" /></svg> Scroll to switch modules</p>
+          </div>
+          <div class="rack-frame">
+            <div class="rack">
+              <div class="bay" id="sharing">
+                <div class="drawer">
+                  <div class="module">
+                    <p class="module-tag"><svg><use href="#i-file-key-2" /></svg> Next up</p>
+                    <h3>Guest sharing</h3>
+                    <p>Share one file with someone who doesn’t have an account. Set a time limit, a download limit, or both.</p>
+                  </div>
+                </div>
+              </div>
+              <div class="bay" id="sessions">
+                <div class="drawer">
+                  <div class="module">
+                    <p class="module-tag"><svg><use href="#i-timer" /></svg> Planned</p>
+                    <h3>Session tokens</h3>
+                    <p>Stay signed in on your desktop using a session token instead of saving your password on the device.</p>
+                  </div>
+                </div>
+              </div>
+              <div class="bay" id="cli">
+                <div class="drawer">
+                  <div class="module">
+                    <p class="module-tag"><svg><use href="#i-code-xml" /></svg> Planned</p>
+                    <h3>Command line</h3>
+                    <p>Transfer files from a terminal without opening the desktop app. Use the CLI to automate uploads in scripts.</p>
+                  </div>
+                </div>
+              </div>
+              <div class="bay" id="telegram">
+                <div class="drawer">
+                  <div class="module">
+                    <p class="module-tag"><svg><use href="#i-network" /></svg> Planned</p>
+                    <h3>Telegram bot</h3>
+                    <p>Send a file to the Cloudlet bot in Telegram to save it in your library, then open it on your desktop.</p>
+                  </div>
+                </div>
+              </div>
             </div>
-          </article>
-          <article>
-            <svg><use href="#i-file-key-2" /></svg>
-            <div>
-              <h3>Download limits</h3>
-              <p>Choose how many times a file can be downloaded before the token stops working.</p>
-            </div>
-          </article>
+          </div>
         </div>
       </section>
       <section class="final">
