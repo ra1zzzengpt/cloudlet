@@ -94,7 +94,7 @@ cd cloudlet-deploy
 
 # Copy Compose config and SQL schema from the repository
 cp /path/to/cloudlet/docker-compose.yaml .
-cp /path/to/cloudlet/cloudlet-database/database.sql ./database.sql
+cp /path/to/cloudlet/cloudlet-database/server-database.sql ./server-database.sql
 ```
 
 Create a `.env` file with a strong PostgreSQL password:
@@ -173,7 +173,7 @@ docker compose up -d
 docker compose logs -f server
 ```
 
-PostgreSQL initializes automatically from `database.sql` on first boot, passes its healthcheck, and `cloudlet-server` comes online on port `8080`. The startup banner shows the listening address, database connection details with a masked password, and TLS certificate paths.
+PostgreSQL initializes automatically from `server-database.sql` on first boot, passes its healthcheck, and `cloudlet-server` comes online on port `8080`. The startup banner shows the listening address, database connection details with a masked password, and TLS certificate paths.
 
 ---
 
@@ -197,7 +197,7 @@ cmake --build build --target cloudlet-server
 
 ```sh
 # 1. Load the schema into your PostgreSQL database
-psql -U cloudlet -d cloudlet-db -f cloudlet-database/database.sql
+psql -U cloudlet -d cloudlet-db -f cloudlet-database/server-database.sql
 
 # 2. Generate default config.json and review the built-in configuration guide
 ./build/cloudlet-server/cloudlet-server init

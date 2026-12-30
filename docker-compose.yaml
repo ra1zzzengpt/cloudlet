@@ -17,14 +17,15 @@ services:
       - ./cloudlet-certificates:/certs:ro
 
     networks:
-      - server_network
+      - server_database_network
       - public_network
+      - server_network
 
     depends_on:
-      database:
+      server-database:
         condition: service_healthy
 
-  database:
+  server-database:
     image: postgres:17
     container_name: cloudlet-database
 
@@ -32,11 +33,11 @@ services:
 
     environment:
       POSTGRES_USER: cloudlet
-      POSTGRES_PASSWORD: ${CLOUDLET_DB_PASSWORD}
+      POSTGRES_PASSWORD: ${CLOUDLET_SERVER_DB_PASSWORD}
       POSTGRES_DB: cloudlet-db
 
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_SERVER_USER} -d $${POSTGRES_SERVER_DB}"]
       interval: 5s
       timeout: 3s
       retries: 5
@@ -44,13 +45,60 @@ services:
 
     volumes:
       - postgres_data:/var/lib/postgresql/data
-      - ./database.sql:/docker-entrypoint-initdb.d/001-init.sql:ro
+      - ./server-database.sql:/docker-entrypoint-initdb.d/001-init.sql:ro
+
+    networks:
+      - server_database_network
+
+  bot:
+    image: ghcr.io/ra1zzzengpt/cloudlet-tgbot:latest
+    container_name: cloudlet-tgbot
+
+    restart: unless-stopped
+
+    volumes:
+      - ./cloudlet-sertificates/ca.cert.pem:/assets/certs/ca.cert.pem
+      - ./configs/tgbot-config.json:/assets/config.json
 
     networks:
       - server_network
+      - tgbot_database_network
+
+    depends_on:
+      tgbot-database:
+        condition: service_healthy
+
+  tgbot-database:
+    image: postgres:17
+    container_name: cloudlet-tgbot-database
+
+    restart: unless-stopped
+
+    environment:
+      POSTGRES_USER: cloudlet
+      POSTGRES_PASSWORD: ${CLOUDLET_TGBOT_DB_PASSWORD}
+      POSTGRES_DB: cloudlet-db
+
+    healthcheck:
+      test: [ "CMD-SHELL", "pg_isready -U $${POSTGRES_TGBOT_USER} -d $${POSTGRES_TGBOT_DB}" ]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+      start_period: 10s
+
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./telegram-bot-database.sql:/docker-entrypoint-initdb.d/001-init.sql:ro
+
+    networks:
+      - tgbot_database_network
 
 networks:
+  server_database_network:
+    internal: true
   server_network:
+    internal: true
+  tgbot_database_network:
     internal: true
   public_network:
     driver: bridge

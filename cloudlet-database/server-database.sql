@@ -15,5 +15,16 @@ CREATE TABLE files (
     path TEXT NOT NULL UNIQUE -- Inner path in owner directory
                     ); -- todo mb new statistic fields like download_count
 
+CREATE TABLE pair_tokens (
+    token TEXT NOT NULL,
+    user_id BIGINT REFERENCES users(id) NOT NULL,
+    created_at TIMESTAMP NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE session_tokens(
+    token TEXT NOT NULL PRIMARY KEY,
+    user_id BIGINT REFERENCES users(id) NOT NULL
+);
+
 -- SELECT COALESCE(SUM(files.size),0) AS total_bytes FROM files WHERE files.owner_id = $1 FILES SIZE
 -- SELECT files.id,files.path FROM files WHERE files.owner_id = $1
